@@ -1,0 +1,10 @@
+{
+  "name": "catalyst",
+  "version": "1.0.0",
+  "description": "Load vaccines from Catalyst Data Store",
+  "main": "index.js",
+  "scripts": {},
+  "dependencies": {
+    "zcatalyst-sdk-node": "latest"
+  }
+}

@@ -9,11 +9,13 @@
 <link rel="apple-touch-icon" href="https://i.ibb.co/8LrwgPbc/BCF2-E111-3-A8-C-4-DDF-B48-A-587-EAF49-C166.png"/>
 <link rel="icon" type="image/png" href="https://i.ibb.co/8LrwgPbc/BCF2-E111-3-A8-C-4-DDF-B48-A-587-EAF49-C166.png"/>
 <title>VaxBuddy</title>
+<!-- Catalyst SDK - MUST load first, synchronously -->
+<script src="https://static.zohocdn.com/catalyst/sdk/js/4.5.0/catalystWebSDK.js"></script>
+<script src="/__catalyst/sdk/init.js"></script>
 <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
 <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://unpkg.com/tesseract.js@5.0.4/dist/tesseract.min.js"></script>
 <script src="config.js"></script>
@@ -33,11 +35,8 @@ details summary::-webkit-details-marker{display:none;}
 <body>
 <div id="root"></div>
 <script type="text/babel">
-const{createClient}=supabase;
-const sb=createClient(
-  window.CONFIG.SUPABASE_URL,
-  window.CONFIG.SUPABASE_KEY
-);
+// ── Catalyst Authentication & Database ──
+// All operations will use Catalyst API endpoints
 
 const IAP=[
   {id:"v1",name:"BCG",am:0,notes:"At birth"},
@@ -448,7 +447,30 @@ function preprocessImageForOCR(imageDataUrl,callback){
   };
   img.src=imageDataUrl;
 }
-// ── Supabase helpers with error handling ──
+// ── Catalyst Serverless API helpers ──
+const CATALYST_DOMAIN="https://vaxbuddy-60073404159.development.catalystserverless.in/server";
+
+async function callCatalystFunction(functionName,data=null){
+  try{
+    const url=`${CATALYST_DOMAIN}/${functionName}/`;
+    const options={
+      method:"POST",
+      headers:{"Content-Type":"application/json"}
+    };
+    if(data)options.body=JSON.stringify(data);
+
+    console.log(`[Catalyst] POST ${functionName}`,data);
+    const res=await fetch(url,options);
+    const json=await res.json();
+
+    if(!res.ok)throw new Error(json.error||json.message||`HTTP ${res.status}`);
+    return json;
+  }catch(e){
+    console.error(`[Catalyst Function] ${functionName}:`,e);
+    throw e;
+  }
+}
+
 async function dbRun(fn,onErr){
   try{
     const res=await fn();
@@ -462,12 +484,11 @@ async function dbRun(fn,onErr){
   }
 }
 
-// FIX #5: Get signed URL for private photo
-async function getSignedUrl(path){
+// Catalyst File Store URL handling
+function getPhotoUrl(path){
   if(!path)return null;
-  if(path.startsWith("http")&&!path.includes("/object/sign/"))return path; // already public legacy
-  const{data}=await sb.storage.from("photos").createSignedUrl(path,3600);
-  return data?.signedUrl||null;
+  if(path.startsWith("http"))return path; // already full URL
+  return path; // Catalyst URLs are already accessible
 }
 
 // VaxCard must be defined outside App to prevent recreation on parent re-render
@@ -589,11 +610,7 @@ function App(){
   const[givenDate,setGivenDate]=React.useState("");
   const[newP,setNewP]=React.useState({name:"",dob:"",avatar:"🐶",photo:null,photoFile:null});
   const[newV,setNewV]=React.useState({name:"",dueDate:"",notes:""});
-  const[authMode,setAuthMode]=React.useState("login");
-  const[email,setEmail]=React.useState("");
-  const[password,setPassword]=React.useState("");
   const[authErr,setAuthErr]=React.useState("");
-  const[authLoading,setAuthLoading]=React.useState(false);
   const[localData,setLocalData]=React.useState(null);
   const[saving,setSaving]=React.useState(false);
   const[toast,setToast]=React.useState(null);
@@ -627,28 +644,150 @@ function App(){
   function setCache(data){try{localStorage.setItem(CACHE_KEY,JSON.stringify({data,timestamp:Date.now()}));}catch{}}
   function clearCache(){try{localStorage.removeItem(CACHE_KEY);}catch{}}
 
-  // FIX #4: Handle session expiry globally
+  // Catalyst authentication initialization
   React.useEffect(()=>{
-    sb.auth.getSession().then(({data:{session}})=>{
-      setSession(session);setAuthChecked(true);
-      if(session)loadProfiles(session.user.id);
-      else setLoading(false);
-    });
-    const{data:{subscription}}=sb.auth.onAuthStateChange((event,session)=>{
-      if(event==="INITIAL_SESSION"||event==="SIGNED_IN"){
-        setSession(session);
-        if(session)loadProfiles(session.user.id);
-        else setLoading(false);
-      }else if(event==="TOKEN_REFRESHED"){
-        // Token refreshed silently - just update session, don't reload profiles
-        if(session)setSession(session);
-      }else if(event==="SIGNED_OUT"){
-        // User explicitly signed out or session actually expired
-        setSession(null);setProfiles([]);setLoading(false);setView("home");
-        showToast("You've been signed out. Please log in again.","error");
+    const initAuth=async()=>{
+      console.log("[Auth] Initializing authentication");
+      let sessionFound=false;
+
+      if(typeof catalyst!=="undefined"&&catalyst.auth){
+        console.log("[Auth] Catalyst SDK available");
+        console.log("[Auth] Catalyst.auth methods available:",Object.keys(catalyst.auth).join(", "));
+
+        // Try auth listener
+        try{
+          if(typeof catalyst.auth.onAuthStateChange==="function"){
+            console.log("[Auth] Setting up auth state listener");
+            const unsubscribe=catalyst.auth.onAuthStateChange((event,session)=>{
+              console.log("[Auth] State change event:",event,session);
+              if((event==="INITIAL_SESSION"||event==="SIGNED_IN")&&session?.user?.id){
+                console.log("[Auth] Got user from listener:",session.user.id);
+                setSession(session);
+                setAuthChecked(true);
+                loadProfiles(session.user.id);
+                sessionFound=true;
+              }else if(event==="SIGNED_OUT"){
+                setSession(null);setProfiles([]);setView("home");
+              }
+            });
+          }
+        }catch(e){
+          console.log("[Auth] Listener error:",e.message);
+        }
+
+        // Also try to access user directly from SDK (some SDKs expose currentUser)
+        try{
+          if(catalyst.auth.user){
+            console.log("[Auth] Found catalyst.auth.user:",catalyst.auth.user);
+            const uid=catalyst.auth.user.id||catalyst.auth.user.uid||catalyst.auth.user.user_id;
+            if(uid){
+              console.log("[Auth] Got user from direct access:",uid);
+              setSession({user:{id:uid}});
+              setAuthChecked(true);
+              loadProfiles(uid);
+              sessionFound=true;
+            }
+          }
+        }catch(e){
+          console.log("[Auth] Direct user access error:",e.message);
+        }
+
+        // Fallback: try getSession()
+        setTimeout(async()=>{
+          if(!sessionFound){
+            console.log("[Auth] Trying getSession()");
+            try{
+              const session=await catalyst.auth.getSession?.();
+              console.log("[Auth] getSession result:",session);
+              if(session?.user?.id){
+                console.log("[Auth] Got user from getSession():",session.user.id);
+                setSession(session);
+                setAuthChecked(true);
+                loadProfiles(session.user.id);
+                sessionFound=true;
+              }else if(session){
+                console.log("[Auth] getSession returned session but no user.id. Session keys:",Object.keys(session).join(", "));
+              }
+            }catch(e){
+              console.log("[Auth] getSession error:",e.message);
+            }
+          }
+
+          // Try getting current user via official Catalyst API
+          if(!sessionFound){
+            console.log("[Auth] Trying official Catalyst API");
+            try{
+              const projectId="47809000000013082";
+              const apiUrl=`https://vaxbuddy-60073404159.development.catalystserverless.in/baas/v1/project/${projectId}/project-user/current`;
+              console.log("[Auth] Calling:",apiUrl);
+              const res=await fetch(apiUrl,{
+                method:"GET",
+                credentials:"include",
+                headers:{"Content-Type":"application/json"}
+              });
+              console.log("[Auth] API response status:",res.status);
+              const data=await res.json();
+              console.log("[Auth] API response data:",data);
+
+              if(res.ok&&data.data){
+                const userId=data.data.id||data.data.user_id||data.data.userId;
+                if(userId){
+                  console.log("[Auth] Got user from Catalyst API:",userId);
+                  setSession({user:{id:userId}});
+                  setAuthChecked(true);
+                  loadProfiles(userId);
+                  sessionFound=true;
+                }
+              }else{
+                console.log("[Auth] API returned status:",res.status,"data:",data);
+              }
+            }catch(e){
+              console.log("[Auth] API call failed:",e.message);
+            }
+          }
+
+          // Try using catalyst.auth.currentUser if it exists
+          if(!sessionFound){
+            console.log("[Auth] Trying catalyst.auth.currentUser");
+            try{
+              const currentUser=catalyst.auth.currentUser;
+              if(currentUser){
+                console.log("[Auth] Found currentUser:",currentUser);
+                const uid=currentUser.id||currentUser.uid||currentUser.user_id;
+                if(uid){
+                  console.log("[Auth] Got user from currentUser:",uid);
+                  setSession({user:{id:uid}});
+                  setAuthChecked(true);
+                  loadProfiles(uid);
+                  sessionFound=true;
+                }
+              }
+            }catch(e){
+              console.log("[Auth] currentUser error:",e.message);
+            }
+          }
+
+          // Final fallback: user is authenticated but we can't get userID
+          if(!sessionFound){
+            console.log("[Auth] ⚠️  Could not retrieve user ID - user may be authenticated but profile data unavailable");
+            console.log("[Auth] Catalyst SDK state:",{
+              hasAuth:!!catalyst.auth,
+              hasMethods:catalyst.auth?Object.keys(catalyst.auth):[],
+              hasUser:!!catalyst.auth?.user,
+              hasCurrentUser:!!catalyst.auth?.currentUser
+            });
+            setAuthChecked(true);
+            setLoading(false);
+          }
+        },2000);
+      }else{
+        console.log("[Auth] ⚠️  Catalyst SDK not available - authentication won't work");
+        setAuthChecked(true);
+        setLoading(false);
       }
-    });
-    return()=>subscription.unsubscribe();
+    };
+
+    initAuth();
   },[]);
 
   React.useEffect(()=>{
@@ -704,14 +843,12 @@ function App(){
   },[pullRefresh,session]);
 
   async function loadProfiles(uid,forceRefresh=false){
-    // Prevent concurrent calls
     if(isLoadingProfiles.current){
       console.log("[LoadProfiles] Already loading, skipping");
       return;
     }
     isLoadingProfiles.current=true;
 
-    // Check cache first (unless forced refresh)
     if(!forceRefresh){
       const cached=getCache();
       if(cached){
@@ -726,146 +863,152 @@ function App(){
 
     setLoading(true);
     console.log("[LoadProfiles] Starting profile load",forceRefresh?"(forced refresh)":"");
-    const res=await dbRun(()=>{console.log("[Query] Loading profiles");return sb.from("profiles").select("id,name,dob,avatar,photo_url,user_id").eq("user_id",uid).order("created_at")},errToast);
-    if(!res){setLoading(false);isLoadingProfiles.current=false;return;}
-    const profs=res.data||[];
-    console.log("[LoadProfiles] Loaded",profs.length,"profiles");
-    const full=await Promise.all(profs.map(async p=>{
-      console.log("[Query] Loading vaccines for profile",p.name);
-      const vres=await dbRun(()=>sb.from("vaccines").select("id,profile_id,name,done,done_date,due_date,age_months,custom,notes,photos").eq("profile_id",p.id),errToast);
-      // FIX #5: resolve signed URLs for private photos (with timeout to prevent blocking)
-      let photoUrl=null;
-      if(p.photo_url){
-        if(p.photo_url.startsWith("data:")){
-          photoUrl=p.photo_url;
-        }else{
-          // Use timeout to prevent blocking on slow storage requests
-          photoUrl=await Promise.race([
-            getSignedUrl(p.photo_url).catch(()=>p.photo_url),
-            new Promise(resolve=>setTimeout(()=>resolve(p.photo_url),2000))
-          ]).catch(()=>p.photo_url);
+    try{
+      console.log("[Query] Loading profiles for user:",uid);
+      const profileRes=await callCatalystFunction("loadProfiles",{userId:uid});
+      const profs=profileRes.data||[];
+      console.log("[LoadProfiles] Loaded",profs.length,"profiles");
+
+      const full=await Promise.all(profs.map(async p=>{
+        console.log("[Query] Loading vaccines for profile",p.name);
+        const vaccineRes=await callCatalystFunction("loadVaccines",{profileId:p.ROWID});
+        const vaccines=vaccineRes.data||[];
+
+        let photoUrl=p.photo_url;
+        if(photoUrl)photoUrl=getPhotoUrl(photoUrl);
+
+        return{...p,photo_url:photoUrl,vaccines};
+      }));
+
+      setProfiles(full);
+      setCache(full);
+      console.log("[LoadProfiles] Completed");
+      if(Notification.permission==="granted")full.forEach(p=>scheduleReminders(p.vaccines,p.name));
+    }catch(err){
+      console.error("[LoadProfiles Error]",err);
+      errToast(err.message||"Failed to load profiles");
+    }finally{
+      setLoading(false);
+      isLoadingProfiles.current=false;
+    }
+  }
+
+  // Note: Using hosted Catalyst authentication (direct links in login page)
+  // No embedded login iframe needed - Catalyst will handle redirect back
+
+  async function signOut(){
+    try{
+      console.log("[Auth] Signing out user");
+      localStorage.removeItem(NOTIFICATION_KEY);
+      clearCache();
+
+      // Try to sign out via Catalyst SDK
+      if(typeof catalyst!=="undefined"&&catalyst.auth){
+        console.log("[Auth] Attempting to sign out via Catalyst SDK");
+        try{
+          if(typeof catalyst.auth.signOut==="function"){
+            await catalyst.auth.signOut();
+          }
+        }catch(e){
+          console.log("[Auth] SDK signOut error:",e.message);
         }
       }
-      return{...p,photo_url:photoUrl,vaccines:vres?.data||[]};
-    }));
-    setProfiles(full);
-    setCache(full);
-    setLoading(false);
-    isLoadingProfiles.current=false;
-    console.log("[LoadProfiles] Completed");
-    if(Notification.permission==="granted")full.forEach(p=>scheduleReminders(p.vaccines,p.name));
-  }
 
-  // FIX #3: Check email confirmed
-  async function signIn(){
-    setAuthLoading(true);setAuthErr("");
-    const{data,error}=await sb.auth.signInWithPassword({email,password});
-    if(error){setAuthErr(error.message);setAuthLoading(false);return;}
-    if(data.user&&!data.user.email_confirmed_at){
-      await sb.auth.signOut();
-      setAuthErr("Please confirm your email before logging in.");
-      setAuthLoading(false);return;
+      // Clear local session state - this will show login page
+      setSession(null);
+      setProfiles([]);
+      setView("home");
+      console.log("[Auth] Local session cleared, showing login page");
+
+      showToast("Signed out successfully");
+    }catch(err){
+      console.error("[SignOut Error]",err);
+      errToast("Failed to sign out");
     }
-    setAuthLoading(false);
-  }
-  async function signUp(){
-    setAuthLoading(true);setAuthErr("");
-    const{error}=await sb.auth.signUp({email,password});
-    if(error)setAuthErr(error.message);
-    else setAuthErr("Check your email to confirm your account, then log in.");
-    setAuthLoading(false);
-  }
-  async function resendConfirmation(){
-    if(!email){setAuthErr("Enter your email first");return;}
-    setAuthLoading(true);
-    const{error}=await sb.auth.resend({type:"signup",email});
-    if(error)setAuthErr(error.message);
-    else setAuthErr("Confirmation email sent! Check your inbox.");
-    setAuthLoading(false);
-  }
-  async function signOut(){
-    // Clear notification cache before logout for privacy
-    try{localStorage.removeItem(NOTIFICATION_KEY);}catch{}
-    await sb.auth.signOut();
   }
 
-  // FIX #11: Check for existing profiles before migrating
   async function migrateLocalData(){
     if(!localData||!session||migrating)return;
     setMigrating(true);
-    const{data:existing}=await sb.from("profiles").select("id").eq("user_id",session.user.id);
-    if(existing?.length>0){
-      showToast("Account already has data. Skipping import to avoid duplicates.","error");
-      setLocalData(null);localStorage.removeItem(LOCAL_KEY);setMigrating(false);return;
-    }
     try{
+      // Bulk import local profiles
       for(const p of localData.profiles){
-        const{data:prof,error}=await sb.from("profiles").insert({
-          id:uid(),user_id:session.user.id,name:p.name,dob:p.dob,avatar:p.avatar,photo_url:p.photo||null
-        }).select("id").single();
-        if(error)throw error;
-        if(prof){
-          const vaxRows=p.vaccines.map(v=>({
-            id:uid(),profile_id:prof.id,user_id:session.user.id,
-            name:v.name,due_date:v.dueDate,done:v.done,done_date:v.doneDate||null,
-            notes:v.notes||null,age_months:v.ageMonths,custom:v.custom||false,reminder_set:false,
-          }));
-          const{error:ve}=await sb.from("vaccines").insert(vaxRows);
-          if(ve)throw ve;
-        }
+        const profId=uid();
+        const vaxRows=p.vaccines.map(v=>({
+          id:uid(),profileId:profId,userId:session.user.id,
+          name:v.name,dueDate:v.dueDate,done:v.done,doneDate:v.doneDate||null,
+          notes:v.notes||null,ageMonths:v.ageMonths,custom:v.custom||false
+        }));
+
+        await callCatalystFunction("createProfile",{
+          userId:session.user.id,
+          name:p.name,
+          dob:p.dob,
+          avatar:p.avatar,
+          photo_url:p.photo||null,
+          vaccines:vaxRows
+        });
       }
+
       localStorage.removeItem(LOCAL_KEY);
       setLocalData(null);
       await loadProfiles(session.user.id);
       showToast("Local data imported successfully!");
-    }catch(e){errToast(e.message||"Import failed");}
+    }catch(e){
+      errToast(e.message||"Import failed");
+    }
     setMigrating(false);
   }
 
-  // FIX #2: Strict photo upload — fail hard, no base64 fallback to DB
+  // Upload photo to Catalyst File Store
   async function uploadPhoto(file){
     const ext=file.name.split(".").pop().toLowerCase();
     const allowed=["jpg","jpeg","png","webp","heic"];
     if(!allowed.includes(ext)){errToast("Unsupported image format. Allowed: JPG, PNG, WebP, HEIC");return null;}
     if(file.size>MAX_PHOTO_SIZE){errToast("Photo must be under 5MB");return null;}
-    const path=`${session.user.id}/${uid()}.${ext}`;
-    const{error}=await sb.storage.from("photos").upload(path,file,{upsert:true});
-    if(error){errToast("Failed to upload photo: "+error.message);return null;}
-    return path; // store path, not public URL
+
+    try{
+      // Convert file to base64
+      const reader=new FileReader();
+      const base64=await new Promise((resolve,reject)=>{
+        reader.onload=()=>resolve(reader.result.split(',')[1]);
+        reader.onerror=reject;
+        reader.readAsDataURL(file);
+      });
+
+      const res=await callCatalystFunction("uploadPhoto",{
+        filename:file.name,
+        filedata:base64,
+        user_id:session.user.id
+      });
+
+      if(!res.fileUrl)throw new Error("No file URL returned");
+      return res.fileUrl;
+    }catch(err){
+      errToast(err.message||"Failed to upload photo");
+      return null;
+    }
   }
 
-  // Get signed URL from storage path
-  async function getSignedUrl(path,expirySeconds=SIGNED_URL_EXPIRY){
+  // Get photo URL (direct access in Catalyst File Store)
+  async function getSignedUrl(path){
     if(!path)return null;
-    try{
-      const{data,error}=await sb.storage.from("photos").createSignedUrl(path,expirySeconds);
-      if(error)return null;
-      return data?.signedUrl||null;
-    }catch{return null;}
+    return getPhotoUrl(path);
   }
 
   // Extract vaccine data from image using Grok Vision
   async function extractVaccineDataFromImage(file){
     try{
       // Convert file to base64
-      const dataUrl=await new Promise((resolve,reject)=>{
+      const base64=await new Promise((resolve,reject)=>{
         const reader=new FileReader();
-        reader.onload=()=>resolve(reader.result);
+        reader.onload=()=>resolve(reader.result.split(',')[1]);
         reader.onerror=()=>reject(reader.error);
         reader.readAsDataURL(file);
       });
 
-      // Extract just the base64 part (remove "data:image/...;base64," prefix)
-      const base64=dataUrl.split(',')[1];
-
-      // Call backend API to extract data
-      const response=await fetch('/api/extract-vaccine-data',{
-        method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({imageBase64:base64})
-      });
-
-      const result=await response.json();
+      // Call Catalyst serverless function
+      const result=await callCatalystFunction("extractVaccineData",{imageBase64:base64});
 
       if(result.success&&result.data){
         console.log("[Grok Extraction] Success",result.data);
@@ -909,25 +1052,30 @@ function App(){
       let photoPath=null;
       if(newP.photoFile){
         photoPath=await uploadPhoto(newP.photoFile);
-        if(newP.photoFile&&!photoPath){setSaving(false);return;} // upload failed
+        if(newP.photoFile&&!photoPath){setSaving(false);return;}
       }
-      const profId=uid();
-      const{error}=await sb.from("profiles").insert({
-        id:profId,user_id:session.user.id,name:newP.name.trim(),
-        dob:newP.dob,avatar:newP.avatar,photo_url:photoPath
-      });
-      if(error)throw error;
+
       const vaxRows=IAP.map(v=>({
-        id:uid(),profile_id:profId,user_id:session.user.id,
-        name:v.name,due_date:calcDue(newP.dob,v.am),done:false,
-        done_date:null,notes:v.notes,age_months:v.am,custom:false,reminder_set:false,
+        name:v.name,
+        due_date:calcDue(newP.dob,v.am),
+        age_months:v.am,
+        done:false,
+        custom:false,
+        notes:v.notes||null
       }));
-      const{error:ve}=await sb.from("vaccines").insert(vaxRows);
-      if(ve)throw ve;
+
+      await callCatalystFunction("createProfile",{
+        userId:session.user.id,
+        name:newP.name.trim(),
+        dob:newP.dob,
+        avatar:newP.avatar,
+        photo_url:photoPath,
+        vaccines:vaxRows
+      });
+
       setNewP({name:"",dob:"",avatar:"🐶",photo:null,photoFile:null});
       setShowAdd(false);
       await loadProfiles(session.user.id);
-      setSelId(profId);setView("child");
       showToast("Profile created!");
     }catch(e){errToast(e.message||"Failed to create profile");}
     setSaving(false);
@@ -945,24 +1093,24 @@ function App(){
       }else if(editProfile.photo===null){
         photoPath=null;
       }
+
       const dobChanged=editProfile.dob!==sel.dob;
       if(dobChanged&&!confirm("Changing date of birth will recalculate all vaccine due dates. Continue?")){setSaving(false);return;}
-      const{error}=await sb.from("profiles").update({
-        name:editProfile.name.trim(),dob:editProfile.dob,
-        avatar:editProfile.avatar,photo_url:photoPath
-      }).eq("id",sel.id);
-      if(error)throw error;
-      if(dobChanged){
-        const updates=sel.vaccines.filter(v=>!v.custom).map(v=>
-          sb.from("vaccines").update({due_date:calcDue(editProfile.dob,v.age_months)}).eq("id",v.id)
-        );
-        const results=await Promise.all(updates);
-        const failedResults=results.filter(r=>r.error);
-        if(failedResults.length>0){
-          const errors=failedResults.map(r=>r.error.message).join(", ");
-          throw new Error(`Failed to update ${failedResults.length} vaccine dates: ${errors}`);
-        }
-      }
+
+      const vaccineUpdates=dobChanged?sel.vaccines.filter(v=>!v.custom).map(v=>({
+        id:v.id,
+        due_date:calcDue(editProfile.dob,v.age_months)
+      })):[];
+
+      await callCatalystFunction("updateProfile",{
+        id:sel.id,
+        name:editProfile.name.trim(),
+        dob:editProfile.dob,
+        avatar:editProfile.avatar,
+        photo_url:photoPath,
+        vaccineUpdates
+      });
+
       setEditProfile(null);
       await loadProfiles(session.user.id);
       showToast("Profile updated!");
@@ -974,8 +1122,7 @@ function App(){
     if(!confirm("Delete this profile and all vaccine data? This cannot be undone."))return;
     setDeletingId(id);
     try{
-      const{error}=await sb.from("profiles").delete().eq("id",id);
-      if(error)throw error;
+      await callCatalystFunction("deleteProfile",{id});
       setSelId(null);setView("home");
       await loadProfiles(session.user.id);
       showToast("Profile deleted");
@@ -1016,22 +1163,19 @@ function App(){
     const notesToSave = serializeVaccineDetails(detailsToSave);
 
     setMarkingDoneId(vid);
-    // Store original vaccine state in case we need to rollback
-    const originalVaccine = sel.vaccines.find(v=>v.id===vid);
+    const originalVaccine=sel.vaccines.find(v=>v.id===vid);
     try{
-      const updateData={done:true,reminder_set:false,notes:notesToSave};
-      // Only update done_date if not in edit mode or if date changed
-      if(!isEditMode||givenDate){
-        updateData.done_date=dateToSave;
-      }
-      const{error}=await sb.from("vaccines").update(updateData).eq("id",vid);
-      if(error)throw error;
-      // Only after DB succeeds: update optimistic local state
+      const updateData={done:true,reminder_set:false,notes:notesToSave,done_date:dateToSave};
+
+      await callCatalystFunction("markVaccineDone",{
+        id:vid,
+        ...updateData
+      });
+
       setProfiles(prev=>prev.map(p=>p.id!==selId?p:{...p,
-        vaccines:p.vaccines.map(v=>v.id!==vid?v:{...v,done:true,done_date:updateData.done_date||v.done_date,reminder_set:false,notes:notesToSave})
+        vaccines:p.vaccines.map(v=>v.id!==vid?v:{...v,...updateData})
       }));
-      fireConfetti(); // only fires after DB success and local state update
-      // Clear form state after everything succeeds
+      fireConfetti();
       setMarkingDone(null);
       setEditingVaccineId(null);
       setGivenDate("");
@@ -1041,11 +1185,9 @@ function App(){
       setOcrImage(null);
     }catch(e){
       errToast(e.message||"Failed to update vaccine");
-      // Rollback optimistic update on error
       setProfiles(prev=>prev.map(p=>p.id!==selId?p:{...p,
         vaccines:p.vaccines.map(v=>v.id!==vid?v:originalVaccine)
       }));
-      // Keep form open so user can retry without losing data
     }finally{setMarkingDoneId(null);}
   }
 
@@ -1055,29 +1197,31 @@ function App(){
 
   async function markUndone(vid){
     try{
-      const{error}=await sb.from("vaccines").update({done:false,done_date:null,photos:null,notes:null}).eq("id",vid);
-      if(error)throw error;
+      await callCatalystFunction("undoVaccine",{id:vid});
       setProfiles(prev=>prev.map(p=>p.id!==selId?p:{...p,
         vaccines:p.vaccines.map(v=>v.id!==vid?v:{...v,done:false,done_date:null,photos:null,notes:null})
       }));
     }catch(e){errToast(e.message||"Failed to undo vaccine");}
   }
 
-  // FIX #6: uuid for custom vaccine IDs
   async function addCustomVaccine(){
     if(!newV.name.trim()||!newV.dueDate){showToast("Name and due date required","error");return;}
     setAddingCustom(true);
     try{
       const vid=uid();
-      const{error}=await sb.from("vaccines").insert({
-        id:vid,profile_id:selId,user_id:session.user.id,
-        name:newV.name.trim(),due_date:newV.dueDate,notes:newV.notes||null,
-        done:false,custom:true,age_months:null,reminder_set:false,
+      await callCatalystFunction("createCustomVaccine",{
+        id:vid,
+        profileId:selId,
+        userId:session.user.id,
+        name:newV.name.trim(),
+        dueDate:newV.dueDate,
+        notes:newV.notes||null,
+        done:false,
+        custom:true
       });
-      if(error)throw error;
-      // FIX #8: optimistic update
+
       setProfiles(prev=>prev.map(p=>p.id!==selId?p:{...p,
-        vaccines:[...p.vaccines,{id:vid,profile_id:selId,name:newV.name.trim(),due_date:newV.dueDate,notes:newV.notes||null,done:false,custom:true,age_months:null,reminder_set:false}]
+        vaccines:[...p.vaccines,{id:vid,profileId:selId,name:newV.name.trim(),dueDate:newV.dueDate,notes:newV.notes||null,done:false,custom:true,ageMonths:null,reminderSet:false}]
       }));
       setNewV({name:"",dueDate:"",notes:""});setShowCustom(false);
       showToast("Custom vaccine added!");
@@ -1088,8 +1232,7 @@ function App(){
     if(!confirm("Delete this custom vaccine?"))return;
     setDeletingId(vid);
     try{
-      const{error}=await sb.from("vaccines").delete().eq("id",vid);
-      if(error)throw error;
+      await callCatalystFunction("deleteVaccine",{id:vid});
       setProfiles(prev=>prev.map(p=>p.id!==selId?p:{...p,vaccines:p.vaccines.filter(v=>v.id!==vid)}));
       showToast("Vaccine deleted");
     }catch(e){errToast(e.message||"Failed to delete vaccine");}finally{setDeletingId(null);}
@@ -1112,45 +1255,6 @@ function App(){
     </div>
   ):null;
 
-  // ── AUTH ──
-  if(authChecked&&!session){
-    return(
-      <div style={{padding:"2rem 1.5rem",fontFamily:"system-ui,sans-serif"}}>
-        <Toast/>
-        <div style={{textAlign:"center",marginBottom:32}}>
-          <img src="https://i.ibb.co/8LrwgPbc/BCF2-E111-3-A8-C-4-DDF-B48-A-587-EAF49-C166.png" style={{width:90,height:90,borderRadius:22,marginBottom:12,boxShadow:`0 8px 24px ${P.purple}44`}}/>
-          <h1 style={{fontSize:28,fontWeight:800,background:`linear-gradient(135deg,${P.pink},${P.purple})`,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent"}}>VaxBuddy</h1>
-          <p style={{fontSize:13,color:"#94A3B8",marginTop:4}}>Birth to 18 years · IAP India schedule</p>
-        </div>
-        <div style={{background:"white",borderRadius:20,padding:24,boxShadow:"0 4px 20px rgba(0,0,0,0.08)"}}>
-          <div style={{display:"flex",gap:0,marginBottom:20,background:"#F1F5F9",borderRadius:12,padding:3}}>
-            {["login","signup"].map(m=>(
-              <button key={m} onClick={()=>{setAuthMode(m);setAuthErr("");}}
-                style={{flex:1,padding:"8px",borderRadius:10,fontWeight:700,fontSize:13,
-                  background:authMode===m?`linear-gradient(135deg,${P.pink},${P.purple})`:"transparent",
-                  color:authMode===m?"white":"#64748B",boxShadow:authMode===m?`0 2px 8px ${P.pink}44`:"none"}}>
-                {m==="login"?"Log In":"Sign Up"}
-              </button>
-            ))}
-          </div>
-          <input placeholder="Email address" value={email} onChange={e=>setEmail(e.target.value)} type="email" style={{marginBottom:10}}/>
-          <input placeholder="Password (min 6 chars)" value={password} onChange={e=>setPassword(e.target.value)} type="password" style={{marginBottom:16}}/>
-          {authErr&&<p style={{fontSize:12,color:authErr.startsWith("✅")?P.green:P.red,marginBottom:12,textAlign:"center",lineHeight:1.5}}>{authErr}</p>}
-          <button onClick={authMode==="login"?signIn:signUp} disabled={authLoading||!email||!password}
-            style={{width:"100%",padding:14,borderRadius:14,background:`linear-gradient(135deg,${P.pink},${P.purple})`,
-              color:"white",fontWeight:700,fontSize:15,boxShadow:`0 4px 14px ${P.pink}55`,opacity:(authLoading||!email||!password)?0.6:1}}>
-            {authLoading?"Please wait...":(authMode==="login"?"Log In 🚀":"Create Account ✨")}
-          </button>
-          {authMode==="login"&&authErr&&authErr.includes("email")&&(
-            <button onClick={resendConfirmation} disabled={authLoading} style={{width:"100%",marginTop:8,padding:10,borderRadius:14,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:13}}>
-              Resend confirmation email
-            </button>
-          )}
-        </div>
-      </div>
-    );
-  }
-
   if(!authChecked||loading){
     return(
       <div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",height:"100vh",gap:16}}>
@@ -1160,9 +1264,66 @@ function App(){
     );
   }
 
+  // ── LOGIN ──
+  if(!session&&authChecked){
+    return(
+      <div style={{minHeight:"100vh",background:`linear-gradient(135deg,${P.pinkLight},${P.purpleLight})`,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"2rem 1rem",fontFamily:"system-ui,sans-serif"}}>
+        <div style={{maxWidth:400,width:"100%"}}>
+          <div style={{textAlign:"center",marginBottom:"2rem"}}>
+            <p style={{fontSize:48,margin:0}}>💉</p>
+            <h1 style={{fontSize:28,fontWeight:800,color:P.purpleDark,margin:"12px 0 8px"}}>VaxBuddy</h1>
+            <p style={{fontSize:14,color:"#64748B",margin:0}}>Track your child's vaccination journey</p>
+          </div>
+
+          <div style={{background:"white",borderRadius:20,padding:"2rem",boxShadow:"0 8px 32px rgba(0,0,0,0.1)"}}>
+            <p style={{fontSize:13,color:"#64748B",marginBottom:"1.5rem",textAlign:"center",fontWeight:600}}>Sign in to your account</p>
+
+            {/* Catalyst Hosted Login Links */}
+            <a href="https://vaxbuddy-60073404159.development.catalystserverless.in/__catalyst/auth/login" style={{display:"block",width:"100%",padding:"12px",borderRadius:12,background:`linear-gradient(135deg,${P.pink},${P.purple})`,color:"white",fontWeight:700,fontSize:15,textAlign:"center",textDecoration:"none",marginBottom:"10px",boxShadow:`0 4px 14px ${P.pink}55`,transition:"transform 0.1s,opacity 0.1s"}}>
+              Sign In
+            </a>
+
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:"12px"}}>
+              <div style={{flex:1,height:"1px",background:"#E2E8F0"}}/>
+              <p style={{margin:0,fontSize:12,color:"#94A3B8",fontWeight:500}}>New user?</p>
+              <div style={{flex:1,height:"1px",background:"#E2E8F0"}}/>
+            </div>
+
+            <a href="https://vaxbuddy-60073404159.development.catalystserverless.in/__catalyst/auth/signup" style={{display:"block",width:"100%",padding:"12px",borderRadius:12,background:"#F1F5F9",color:"#64748B",fontWeight:700,fontSize:15,textAlign:"center",textDecoration:"none",border:`1.5px solid #E2E8F0`,transition:"transform 0.1s,opacity 0.1s"}}>
+              Create Account
+            </a>
+
+            <p style={{fontSize:11,color:"#94A3B8",textAlign:"center",margin:"1.5rem 0 0"}}>Secure login powered by Zoho Catalyst</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   // ── HOME ──
   if(view==="home"){
+    // If not authenticated, show login page
+    if(!session){
+      return(
+        <div style={{padding:"1.5rem 1rem 2rem",fontFamily:"system-ui,sans-serif",minHeight:"100vh",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center"}}>
+          <Toast/>
+          <div style={{textAlign:"center"}}>
+            <h1 style={{fontSize:32,fontWeight:800,background:`linear-gradient(135deg,${P.pink},${P.purple})`,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",margin:"0 0 8px"}}>VaxBuddy 💉</h1>
+            <p style={{fontSize:14,color:"#64748B",margin:"0 0 24px"}}>Track your children's vaccinations</p>
+
+            <a href={`${CATALYST_DOMAIN}/__catalyst/auth/login`} style={{display:"inline-block",padding:"12px 24px",borderRadius:12,background:`linear-gradient(135deg,${P.pink},${P.purple})`,color:"white",fontWeight:700,textDecoration:"none",fontSize:15,marginBottom:12}}>
+              Sign in
+            </a>
+
+            <p style={{fontSize:12,color:"#94A3B8",margin:"16px 0 0"}}>Don't have an account?</p>
+            <a href={`${CATALYST_DOMAIN}/__catalyst/auth/signup`} style={{display:"inline-block",padding:"10px 20px",marginTop:8,borderRadius:12,background:"#F1F5F9",color:P.purple,fontWeight:700,textDecoration:"none",fontSize:14}}>
+              Create account
+            </a>
+          </div>
+        </div>
+      );
+    }
+
     const totalOverdue=profiles.reduce((s,p)=>s+p.vaccines.filter(v=>!v.done&&new Date(v.due_date)<new Date()).length,0);
     return(
       <div style={{padding:"1.5rem 1rem 2rem",fontFamily:"system-ui,sans-serif"}}>
@@ -1173,7 +1334,7 @@ function App(){
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:20}}>
           <div>
             <h1 style={{fontSize:24,fontWeight:800,background:`linear-gradient(135deg,${P.pink},${P.purple})`,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",margin:0}}>VaxBuddy 💉</h1>
-            <p style={{fontSize:12,color:"#94A3B8",margin:"2px 0 0"}}>{session.user.email}</p>
+            <p style={{fontSize:12,color:"#94A3B8",margin:"2px 0 0"}}>{session.user.email||"Authenticated"}</p>
           </div>
           <button onClick={signOut} aria-label="Log out" style={{padding:"6px 12px",borderRadius:10,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:12}}>Log out</button>
         </div>

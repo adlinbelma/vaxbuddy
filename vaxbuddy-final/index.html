@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="default"/>
+<meta name="apple-mobile-web-app-title" content="VaxBuddy"/>
+<link rel="apple-touch-icon" href="https://i.ibb.co/8LrwgPbc/BCF2-E111-3-A8-C-4-DDF-B48-A-587-EAF49-C166.png"/>
+<link rel="icon" type="image/png" href="https://i.ibb.co/8LrwgPbc/BCF2-E111-3-A8-C-4-DDF-B48-A-587-EAF49-C166.png"/>
+<title>VaxBuddy</title>
+<!-- Catalyst SDK - MUST load first, synchronously -->
+<script src="https://static.zohocdn.com/catalyst/sdk/js/4.5.0/catalystWebSDK.js"></script>
+<script src="/__catalyst/sdk/init.js"></script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://unpkg.com/tesseract.js@5.0.4/dist/tesseract.min.js"></script>
+<script src="config.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;background:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;}
+#root{max-width:480px;margin:0 auto;min-height:100vh;background:#F8FAFC;}
+input,select{border-radius:10px;border:1.5px solid #E2E8F0;padding:8px 12px;font-size:16px;width:100%;outline:none;background:white;color:#1e293b;}
+input:focus,select:focus{border-color:#A855F7;}
+button{cursor:pointer;border:none;outline:none;font-size:13px;font-weight:500;transition:transform 0.1s,opacity 0.1s;background:none;}
+button:active{transform:scale(0.96);opacity:0.85;}
+details summary::-webkit-details-marker{display:none;}
+.spinner{width:32px;height:32px;border:3px solid #F3E8FF;border-top:3px solid #A855F7;border-radius:50%;animation:spin 0.8s linear infinite;margin:0 auto;}
+@keyframes spin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+// ── Catalyst Authentication & Database ──
+// All operations will use Catalyst API endpoints
+
+const IAP=[
+  {id:"v1",name:"BCG",am:0,notes:"At birth"},
+  {id:"v2",name:"Hepatitis B (1st dose)",am:0,notes:"At birth"},
+  {id:"v3",name:"OPV (0)",am:0,notes:"At birth"},
+  {id:"v4",name:"DTP + Hib + IPV (1st)",am:1.5,notes:"6 weeks"},
+  {id:"v5",name:"Hepatitis B (2nd dose)",am:1.5,notes:"6 weeks"},
+  {id:"v6",name:"OPV (1st dose)",am:1.5,notes:"6 weeks"},
+  {id:"v7",name:"Rotavirus (1st dose)",am:1.5,notes:"6 weeks"},
+  {id:"v8",name:"PCV (1st dose)",am:1.5,notes:"6 weeks"},
+  {id:"v9",name:"DTP + Hib + IPV (2nd)",am:2.5,notes:"10 weeks"},
+  {id:"v10",name:"OPV (2nd dose)",am:2.5,notes:"10 weeks"},
+  {id:"v11",name:"Rotavirus (2nd dose)",am:2.5,notes:"10 weeks"},
+  {id:"v12",name:"DTP + Hib + IPV (3rd)",am:3.5,notes:"14 weeks"},
+  {id:"v13",name:"OPV (3rd dose)",am:3.5,notes:"14 weeks"},
+  {id:"v14",name:"Rotavirus (3rd dose)",am:3.5,notes:"14 weeks"},
+  {id:"v15",name:"PCV (2nd dose)",am:3.5,notes:"14 weeks"},
+  {id:"v16",name:"Influenza (1st dose)",am:6,notes:"6 months"},
+  {id:"v17",name:"Influenza (2nd dose)",am:7,notes:"7 months"},
+  {id:"v18",name:"Hepatitis B (3rd dose)",am:6,notes:"6 months"},
+  {id:"v19",name:"Typhoid Conjugate",am:9,notes:"9 months"},
+  {id:"v20",name:"MMR (1st dose)",am:9,notes:"9 months"},
+  {id:"v21",name:"PCV Booster",am:9,notes:"9 months"},
+  {id:"v22",name:"Varicella (1st dose)",am:12,notes:"12 months"},
+  {id:"v23",name:"Hepatitis A (1st dose)",am:12,notes:"12 months"},
+  {id:"v24",name:"DTP Booster 1 + IPV + Hib",am:15,notes:"15–18 months"},
+  {id:"v25",name:"MMR (2nd dose)",am:15,notes:"15 months"},
+  {id:"v26",name:"Varicella (2nd dose)",am:15,notes:"15 months"},
+  {id:"v27",name:"Hepatitis A (2nd dose)",am:18,notes:"18–24 months"},
+  {id:"v28",name:"Influenza (annual)",am:24,notes:"Every year"},
+  {id:"v29",name:"Typhoid Booster",am:24,notes:"Every 3 years"},
+  {id:"v30",name:"DTP Booster 2",am:48,notes:"4–6 years"},
+  {id:"v31",name:"OPV Booster",am:48,notes:"4–6 years"},
+  {id:"v32",name:"MMR (3rd dose)",am:60,notes:"5 years"},
+  {id:"v33",name:"Varicella (3rd dose)",am:60,notes:"5 years"},
+  {id:"v34",name:"Typhoid (repeat)",am:72,notes:"6 years"},
+  {id:"v35",name:"Tdap / DT Booster",am:84,notes:"7 years"},
+  {id:"v36",name:"HPV (1st dose)",am:108,notes:"9 years"},
+  {id:"v37",name:"HPV (2nd dose)",am:114,notes:"6 months after 1st"},
+  {id:"v38",name:"Tdap Booster",am:132,notes:"11–12 years"},
+  {id:"v39",name:"Influenza (teen annual)",am:132,notes:"Every year"},
+  {id:"v40",name:"MCV4 (Meningococcal)",am:132,notes:"11–12 years"},
+  {id:"v41",name:"Typhoid (teen)",am:144,notes:"12 years"},
+  {id:"v42",name:"Hepatitis A (teen)",am:144,notes:"If not given earlier"},
+  {id:"v43",name:"MCV4 Booster",am:192,notes:"16 years"},
+  {id:"v44",name:"HPV (3rd dose)",am:192,notes:"16 years"},
+  {id:"v45",name:"Influenza (16–18)",am:204,notes:"Every year"},
+];
+
+const AVATARS=["🐶","🐱","🦊","🐻","🐼","🐨","🐯","🦁","🐮","🐷","🐸","🦋","🌟","🌈","🦄"];
+const P={
+  pink:"#FF6B9D",pinkLight:"#FFE4F0",pinkDark:"#C94F7C",
+  purple:"#A855F7",purpleLight:"#F3E8FF",purpleDark:"#7C3AED",
+  teal:"#06B6D4",tealLight:"#E0F9FF",tealDark:"#0891B2",
+  yellow:"#F59E0B",yellowLight:"#FFF8E1",yellowDark:"#D97706",
+  green:"#10B981",greenLight:"#D1FAE5",greenDark:"#059669",
+  red:"#EF4444",redLight:"#FEE2E2",redDark:"#DC2626",
+  orange:"#F97316",orangeLight:"#FFF0E6",
+};
+
+// Constants
+const MAX_PHOTO_SIZE=5*1024*1024; // 5MB
+const SIGNED_URL_EXPIRY=3600; // 1 hour in seconds
+
+// ── Helpers ──
+function uid(){return crypto.randomUUID();}
+function calcDue(dob,am){
+  const d=new Date(dob),w=Math.floor(am),f=am-w;
+  d.setMonth(d.getMonth()+w);
+  if(f>0)d.setDate(d.getDate()+Math.round(f*30));
+  return d.toISOString().split("T")[0];
+}
+function getAgeLabel(m){
+  if(m===0)return"Birth";if(m<1)return`${Math.round(m*4)}w`;
+  if(m<12)return`${m}m`;
+  const y=Math.floor(m/12),mo=Math.round(m%12);
+  return mo>0?`${y}y ${mo}m`:`${y}y`;
+}
+function getStatus(due,done){
+  if(done)return{type:"done",label:"Done",color:P.green,bg:P.greenLight};
+  const t=new Date();t.setHours(0,0,0,0);
+  const d=new Date(due);d.setHours(0,0,0,0);
+  const diff=Math.round((d-t)/86400000);
+  if(diff<0)return{type:"overdue",label:`${Math.abs(diff)}d overdue`,color:P.red,bg:P.redLight,diff};
+  if(diff===0)return{type:"today",label:"Due today!",color:P.orange,bg:P.orangeLight,diff};
+  if(diff<=7)return{type:"soon",label:`In ${diff}d`,color:P.yellow,bg:P.yellowLight,diff};
+  if(diff<=30)return{type:"upcoming",label:`In ${diff}d`,color:P.teal,bg:P.tealLight,diff};
+  return{type:"future",label:new Date(due).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}),color:"#94A3B8",bg:"#F1F5F9",diff};
+}
+function fireConfetti(){
+  const c=["#FF6B9D","#A855F7","#06B6D4","#F59E0B","#10B981"];
+  confetti({particleCount:120,spread:80,origin:{y:0.6},colors:c});
+  setTimeout(()=>confetti({particleCount:60,spread:120,origin:{y:0.5},colors:c}),200);
+}
+
+// FIX #12: Only fire notifications once per day per vaccine (persistent across sessions)
+const NOTIFICATION_KEY="vaxbuddy_notifications_v1";
+function getNotifiedToday(){try{const r=localStorage.getItem(NOTIFICATION_KEY);if(!r)return new Set();const parsed=JSON.parse(r);const today=new Date().toDateString();if(parsed.date!==today)return new Set();return new Set(parsed.vaccines);}catch{return new Set();}}
+function setNotifiedToday(vaccines){try{localStorage.setItem(NOTIFICATION_KEY,JSON.stringify({date:new Date().toDateString(),vaccines:Array.from(vaccines)}));}catch{}}
+
+// Parse vaccine details from notes field (handles both JSON and legacy formats)
+function parseVaccineDetails(notesString){
+  if(!notesString)return{details:[]};
+  try{
+    if(notesString.trim().startsWith("{")){
+      const parsed=JSON.parse(notesString);
+      return{details:parsed.details||[]};
+    }
+  }catch(e){}
+  // Legacy format: "Batch: X, Exp: Y, Mfr: Z"
+  // Try to extract details from pipe-separated format
+  const parts=notesString.split("|");
+  const detailsPart=parts[0].trim();
+  const batchMatch=detailsPart.match(/Batch:\s*([^,]*)/);
+  const expMatch=detailsPart.match(/Exp:\s*([^,]*)/);
+  const mfrMatch=detailsPart.match(/Mfr:\s*([^,]*)/);
+  const mfgMatch=detailsPart.match(/Mfg:\s*([^,]*)/);
+  if(batchMatch||expMatch||mfrMatch||mfgMatch){
+    return{details:[{
+      id:uid(),
+      batch:batchMatch?batchMatch[1].trim():"",
+      expiry:expMatch?expMatch[1].trim():"",
+      manufacturer:mfrMatch?mfrMatch[1].trim():"",
+      dateManufactured:mfgMatch?mfgMatch[1].trim():"",
+      photos:[]
+    }]};
+  }
+  return{details:[]};
+}
+
+// Serialize vaccine details array to JSON string for storage
+function serializeVaccineDetails(detailsArray){
+  if(!detailsArray||detailsArray.length===0)return null;
+  // Filter out entries with no fields filled
+  const filtered=detailsArray.filter(d=>d.name||d.batch||d.expiry||d.manufacturer||d.dateManufactured||d.photos?.length);
+  if(filtered.length===0)return null;
+  return JSON.stringify({details:filtered});
+}
+
+function scheduleReminders(vaccines,childName){
+  if(!("Notification"in window)||Notification.permission!=="granted")return;
+  const notifiedToday=getNotifiedToday();
+  vaccines.forEach(v=>{
+    if(v.done)return;
+    if(notifiedToday.has(v.id))return; // Already notified today for this vaccine
+    const st=getStatus(v.due_date,false);
+    if(["overdue","today","soon"].includes(st.type)){
+      const body=st.type==="overdue"?`${v.name} is ${st.label}!`:
+                 st.type==="today"?`${v.name} is due today!`:
+                 `${v.name} due in ${st.diff} days`;
+      new Notification(`💉 ${childName}`,{body,icon:"https://i.ibb.co/8LrwgPbc/BCF2-E111-3-A8-C-4-DDF-B48-A-587-EAF49-C166.png"});
+      notifiedToday.add(v.id);
+    }
+  });
+  setNotifiedToday(notifiedToday);
+}
+
+const LOCAL_KEY="vaxbuddy_local_v1";
+function getLocal(){try{const r=localStorage.getItem(LOCAL_KEY);return r?JSON.parse(r):null;}catch{return null;}}
+
+// PDF Export Function
+function generateVaccinePDF(profile,vaccines){
+  if(typeof jspdf==="undefined"||!jspdf.jsPDF){
+    alert("PDF library failed to load. Please refresh and try again.");
+    return;
+  }
+  const{jsPDF}=jspdf;
+  const doc=new jsPDF("p","mm","a4");
+  const pageWidth=doc.internal.pageSize.getWidth();
+  const pageHeight=doc.internal.pageSize.getHeight();
+  let yPos=15;
+  const margin=12;
+  const contentWidth=pageWidth-(2*margin);
+
+  // Title
+  doc.setFont("helvetica","bold");
+  doc.setFontSize(20);
+  doc.text("Vaccination Record",margin,yPos);
+  yPos+=12;
+
+  // Child Info
+  doc.setFontSize(11);
+  doc.setFont("helvetica","normal");
+  const dobDate=new Date(profile.dob);
+  const dobStr=dobDate.toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"});
+  doc.text(`Child: ${profile.name}`,margin,yPos);
+  yPos+=6;
+  doc.text(`Date of Birth: ${dobStr}`,margin,yPos);
+  yPos+=6;
+
+  const today=new Date().toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"});
+  doc.setFontSize(9);
+  doc.setFont("helvetica","italic");
+  doc.text(`Generated: ${today}`,margin,yPos);
+  yPos+=10;
+
+  // Section Header
+  doc.setFont("helvetica","bold");
+  doc.setFontSize(12);
+  doc.text("Administered Vaccines",margin,yPos);
+  yPos+=8;
+
+  // Table Headers
+  doc.setFont("helvetica","bold");
+  doc.setFontSize(10);
+  doc.setFillColor(165,85,247); // purple
+  doc.setTextColor(255,255,255);
+  doc.rect(margin,yPos-4,contentWidth,6,"F");
+  doc.text("Vaccine Name",margin+2,yPos);
+  doc.text("Date Administered",margin+100,yPos);
+  doc.text("Type",margin+170,yPos);
+  yPos+=8;
+
+  // Table Rows - Sort by age in months (both IAP and custom merged by age)
+  doc.setFont("helvetica","normal");
+  doc.setFontSize(9);
+  doc.setTextColor(0,0,0);
+
+  const getAgeMonthsForPdf=(v)=>{
+    if(v.age_months!=null)return v.age_months;
+    const dobMs=new Date(profile.dob).getTime();
+    const doneMs=new Date(v.done_date).getTime();
+    return(doneMs-dobMs)/(1000*60*60*24*30.44);
+  };
+
+  const sortedVaccines=[...vaccines].sort((a,b)=>getAgeMonthsForPdf(a)-getAgeMonthsForPdf(b));
+
+  sortedVaccines.forEach((v,idx)=>{
+    if(yPos>pageHeight-20){
+      doc.addPage();
+      yPos=15;
+    }
+    const doneDate=v.done_date?new Date(v.done_date).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"}):"—";
+    const type=v.custom?"Custom":"IAP";
+    const bg=idx%2===0?"#F8FAFC":"white";
+    if(bg==="#F8FAFC"){
+      doc.setFillColor(248,250,252);
+      doc.rect(margin,yPos-3.5,contentWidth,6,"F");
+    }
+    doc.text(v.name,margin+2,yPos);
+    doc.text(doneDate,margin+100,yPos);
+    doc.text(type,margin+170,yPos);
+    yPos+=6;
+
+    // Add vaccine details if available in notes
+    if(v.notes){
+      doc.setFont("helvetica","normal");
+      doc.setFontSize(8);
+      doc.setTextColor(75,85,99); // darker gray
+
+      // Parse notes to extract vaccine details (handles both JSON and legacy formats)
+      const parsed=parseVaccineDetails(v.notes);
+      if(parsed.details&&parsed.details.length>0){
+        parsed.details.forEach((detail,detailIdx)=>{
+          if(yPos>pageHeight-20){
+            doc.addPage();
+            yPos=15;
+          }
+          // Injection header if multiple details
+          if(parsed.details.length>1){
+            doc.setFont("helvetica","bold");
+            doc.setFontSize(8);
+            doc.text(`Injection ${detailIdx+1}:`,margin+2,yPos);
+            yPos+=3;
+          }
+          doc.setFont("helvetica","normal");
+          doc.setFontSize(8);
+          // Display all detail fields
+          if(detail.name){
+            doc.text(`  Name: ${detail.name}`,margin+2,yPos);
+            yPos+=3;
+          }
+          if(detail.batch){
+            doc.text(`  Batch: ${detail.batch}`,margin+2,yPos);
+            yPos+=3;
+          }
+          if(detail.expiry){
+            doc.text(`  Expiry: ${detail.expiry}`,margin+2,yPos);
+            yPos+=3;
+          }
+          if(detail.manufacturer){
+            doc.text(`  Manufacturer: ${detail.manufacturer}`,margin+2,yPos);
+            yPos+=3;
+          }
+          if(detail.dateManufactured){
+            doc.text(`  Date Mfg: ${detail.dateManufactured}`,margin+2,yPos);
+            yPos+=3;
+          }
+          // Note: Photos not included in PDF (storage limitation)
+          if(detail.photos&&detail.photos.length>0){
+            doc.setFontSize(7);
+            doc.setTextColor(148,163,184);
+            doc.text(`  (${detail.photos.length} photo${detail.photos.length>1?"s":""}attached)`,margin+2,yPos);
+            yPos+=2;
+            doc.setTextColor(75,85,99);
+          }
+          yPos+=2; // spacing between details
+        });
+      }
+    }
+  });
+
+  // Footer
+  yPos=pageHeight-10;
+  doc.setFontSize(8);
+  doc.setFont("helvetica","italic");
+  doc.setTextColor(148,163,184);
+  doc.text("This record was generated from VaxBuddy vaccine tracking app.",margin,yPos);
+
+  // Save
+  doc.save(`${profile.name}_vaccination_record.pdf`);
+}
+
+// Enhanced OCR Image Preprocessing (Canvas-based)
+function preprocessImageForOCR(imageDataUrl,callback){
+  const img=new Image();
+  img.onload=()=>{
+    const canvas=document.createElement("canvas");
+    const ctx=canvas.getContext("2d");
+
+    // Set canvas size - upscale if image is small
+    let width=img.width;
+    let height=img.height;
+    if(width<600){
+      const scale=600/width;
+      width=600;
+      height=Math.round(height*scale);
+    }
+
+    canvas.width=width;
+    canvas.height=height;
+    ctx.drawImage(img,0,0,width,height);
+
+    // Step 1: Get image data
+    let imageData=ctx.getImageData(0,0,width,height);
+    const data=imageData.data;
+
+    // Step 2: Convert to grayscale
+    for(let i=0;i<data.length;i+=4){
+      const r=data[i],g=data[i+1],b=data[i+2];
+      const gray=0.299*r+0.587*g+0.114*b;
+      data[i]=data[i+1]=data[i+2]=gray;
+    }
+
+    // Step 3: Apply bilateral-like smoothing (reduces noise while preserving edges)
+    const smoothed=new Uint8ClampedArray(data);
+    const radius=2;
+    for(let i=4;i<data.length-4;i+=4){
+      if(i%(width*4)<(width-radius)*4 && i>(radius*width*4)){
+        let sum=0,count=0;
+        for(let dy=-radius;dy<=radius;dy++){
+          for(let dx=-radius;dx<=radius;dx++){
+            const idx=i+(dy*width+dx)*4;
+            if(idx>=0 && idx<data.length){
+              const val=smoothed[idx];
+              const centerVal=smoothed[i];
+              // Only include similar pixels (edge-preserving)
+              if(Math.abs(val-centerVal)<20){
+                sum+=val;
+                count++;
+              }
+            }
+          }
+        }
+        if(count>0) data[i]=data[i+1]=data[i+2]=Math.round(sum/count);
+      }
+    }
+
+    // Step 4: Increase contrast significantly for text clarity
+    for(let i=0;i<data.length;i+=4){
+      const val=data[i];
+      const contrast=2.0;
+      const adjusted=Math.min(255,Math.max(0,(val-128)*contrast+128));
+      data[i]=data[i+1]=data[i+2]=adjusted;
+    }
+
+    // Step 5: Apply adaptive thresholding (convert to black and white)
+    // Calculate local threshold for each pixel
+    const blockSize=15;
+    const halfBlock=Math.floor(blockSize/2);
+    const thresh=new Uint8ClampedArray(data);
+
+    for(let i=0;i<data.length;i+=4){
+      const idx=i/4;
+      const y=Math.floor(idx/width);
+      const x=idx%width;
+
+      // Calculate local mean
+      let sum=0,count=0;
+      for(let dy=-halfBlock;dy<=halfBlock;dy++){
+        for(let dx=-halfBlock;dx<=halfBlock;dx++){
+          const ny=y+dy,nx=x+dx;
+          if(ny>=0 && ny<height && nx>=0 && nx<width){
+            const pidx=(ny*width+nx)*4;
+            sum+=data[pidx];
+            count++;
+          }
+        }
+      }
+
+      const mean=sum/count;
+      const localThreshold=mean-5; // Bias threshold slightly down to catch darker text
+      data[i]=data[i+1]=data[i+2]=(data[i]>localThreshold)?255:0;
+    }
+
+    ctx.putImageData(imageData,0,0);
+    callback(canvas.toDataURL("image/jpeg",0.95));
+  };
+  img.src=imageDataUrl;
+}
+// ── Catalyst Serverless API helpers ──
+const CATALYST_DOMAIN="https://vaxbuddy-60073404159.development.catalystserverless.in/server";
+
+async function callCatalystFunction(functionName,data=null){
+  try{
+    const url=`${CATALYST_DOMAIN}/${functionName}/`;
+    const options={
+      method:"POST",
+      headers:{"Content-Type":"application/json"}
+    };
+    if(data)options.body=JSON.stringify(data);
+
+    console.log(`[Catalyst] POST ${functionName}`,data);
+    const res=await fetch(url,options);
+    const json=await res.json();
+
+    if(!res.ok)throw new Error(json.error||json.message||`HTTP ${res.status}`);
+    return json;
+  }catch(e){
+    console.error(`[Catalyst Function] ${functionName}:`,e);
+    throw e;
+  }
+}
+
+async function dbRun(fn,onErr){
+  try{
+    const res=await fn();
+    if(res.error)throw res.error;
+    return res;
+  }catch(e){
+    const errorMsg=e?.message||e?.toString()||"Something went wrong";
+    console.error("[DBRun Error]",errorMsg,e);
+    if(onErr)onErr(errorMsg);
+    return null;
+  }
+}
+
+// Catalyst File Store URL handling
+function getPhotoUrl(path){
+  if(!path)return null;
+  if(path.startsWith("http"))return path; // already full URL
+  return path; // Catalyst URLs are already accessible
+}
+
+// VaxCard must be defined outside App to prevent recreation on parent re-render
+function VaxCard({v,expanded,setExpanded,markingDone,setMarkingDone,givenDate,setGivenDate,vaccinePhotos,setVaccinePhotos,viewingPhotoIdx,setViewingPhotoIdx,markingDoneId,deletingId,confirmMarkDone,markUndone,deleteCustomVaccine,uploadPhoto,getSignedUrl,getStatus,getAgeLabel,P,ocrImage,setOcrImage,ocrData,setOcrData,vaccineDetailsArray,setVaccineDetailsArray,editingVaccineId,setEditingVaccineId,editVaccineDone,handleVaccinePhotoUpload}){
+  const st=getStatus(v.due_date,v.done);
+  const isExp=expanded===v.id;
+  return(
+    <div style={{background:"white",border:`1.5px solid ${st.bg==="#F1F5F9"?"#F1F5F9":st.bg}`,borderRadius:14,marginBottom:8,overflow:"hidden"}}>
+      <div onClick={()=>setExpanded(isExp?null:v.id)} style={{padding:"12px 14px",cursor:"pointer",display:"flex",alignItems:"center",gap:10}}>
+        <div style={{flex:1,minWidth:0}}>
+          <p style={{margin:0,fontWeight:600,fontSize:13,color:"#1E293B",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{v.name}</p>
+          <div style={{display:"flex",gap:6,alignItems:"center",marginTop:3,flexWrap:"wrap"}}>
+            <span style={{fontSize:11,padding:"2px 8px",borderRadius:20,background:st.bg,color:st.color,fontWeight:600}}>{st.label}</span>
+            {v.age_months!=null&&<span style={{fontSize:11,color:"#94A3B8"}}>{getAgeLabel(v.age_months)}</span>}
+            {v.custom&&<span style={{fontSize:10,padding:"1px 6px",borderRadius:6,background:P.purpleLight,color:P.purpleDark,fontWeight:600}}>custom</span>}
+          </div>
+        </div>
+        <span style={{color:"#CBD5E1",fontSize:14,display:"inline-block",transform:isExp?"rotate(180deg)":"none",transition:"transform 0.2s"}}>▾</span>
+      </div>
+      {isExp&&(
+        <div style={{borderTop:"1px solid #F1F5F9",padding:"10px 14px",background:"#FAFBFC"}}>
+          {v.done&&(() => {
+            const parsed = parseVaccineDetails(v.notes);
+            return parsed.details.length > 0 ? (
+              <div style={{ marginBottom: 8, fontSize: 12, color: '#64748B' }}>
+                <p style={{ fontWeight: 600, margin: '0 0 6px' }}>Vaccine Details:</p>
+                {parsed.details.map((detail, idx) => (
+                  <div key={detail.id || idx} style={{ margin: '0 0 8px', paddingLeft: 8 }}>
+                    {detail.name && <span>Injection: {detail.name}</span>}
+                    {detail.batch && <span>{detail.name ? ' | ' : ''}Batch: {detail.batch}</span>}
+                    {detail.expiry && <span> | Exp: {detail.expiry}</span>}
+                    {detail.manufacturer && <span> | Mfr: {detail.manufacturer}</span>}
+                  </div>
+                ))}
+              </div>
+            ) : null;
+          })()}
+          {!v.done&&<p style={{margin:"0 0 10px",fontSize:12,color:"#64748B"}}>Due: {new Date(v.due_date).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"long",year:"numeric"})}</p>}
+          {v.done&&<p style={{margin:"0 0 10px",fontSize:12,color:P.green}}>Given on {new Date(v.done_date).toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})}</p>}
+          <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+            {!v.done&&markingDone!==v.id&&<button onClick={()=>{setMarkingDone(v.id);setGivenDate("");setVaccineDetailsArray([]);const existing=v.photos?JSON.parse(v.photos):[];setVaccinePhotos(existing);}} disabled={markingDoneId===v.id} aria-label={`Mark ${v.name} as done`} style={{padding:"7px 14px",borderRadius:20,background:P.green,color:"white",fontWeight:600,fontSize:12,opacity:markingDoneId===v.id?0.6:1}}>Mark done</button>}
+            {v.done&&<button onClick={()=>{setEditingVaccineId(v.id);const parsed=parseVaccineDetails(v.notes);setVaccineDetailsArray(parsed.details);setGivenDate(v.done_date);const existing=v.photos?JSON.parse(v.photos):[];setVaccinePhotos(existing);setMarkingDone(v.id);}} disabled={markingDoneId===v.id||editingVaccineId===v.id} aria-label={`Edit ${v.name} vaccination details`} style={{padding:"7px 14px",borderRadius:20,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:12,opacity:markingDoneId===v.id||editingVaccineId===v.id?0.6:1}}>Edit</button>}
+            {v.done&&<button onClick={()=>markUndone(v.id)} aria-label={`Undo marking ${v.name} as done`} style={{padding:"7px 14px",borderRadius:20,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:12}}>Undo</button>}
+            {v.done&&(()=>{const parsed=parseVaccineDetails(v.notes);const hasInjectionPhotos=parsed.details&&parsed.details.some(d=>d.photos&&d.photos.length>0);const hasVaccinePhotos=v.photos;return(hasVaccinePhotos||hasInjectionPhotos)&&<button onClick={async()=>{const allPhotos=[];if(hasVaccinePhotos){const photos=JSON.parse(v.photos);allPhotos.push(...photos);}if(hasInjectionPhotos){parsed.details.forEach(d=>{if(d.photos){allPhotos.push(...d.photos);}});}const withUrls=await Promise.all(allPhotos.map(async p=>{if(p.preview)return p;const url=p.path?await getSignedUrl(p.path):null;return{...p,preview:url||p.preview||p.dataUrl};}));setVaccinePhotos(withUrls);setViewingPhotoIdx(0);}} aria-label={`View attached photos for ${v.name}`} style={{padding:"7px 14px",borderRadius:20,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:12}}>📸 Photos ({(()=>{const p=parseVaccineDetails(v.notes);const injectionPhotos=p.details?p.details.reduce((sum,d)=>sum+(d.photos?d.photos.length:0),0):0;const vaccinePhotos=v.photos?JSON.parse(v.photos).length:0;return injectionPhotos+vaccinePhotos;})()})</button>;})()}
+            {v.custom&&<button onClick={()=>deleteCustomVaccine(v.id)} disabled={deletingId===v.id} aria-label={`Delete custom vaccine ${v.name}`} style={{padding:"7px 14px",borderRadius:20,background:P.redLight,color:P.redDark,fontWeight:600,fontSize:12,opacity:deletingId===v.id?0.6:1,display:"flex",alignItems:"center",gap:4,justifyContent:"center"}}>
+              {deletingId===v.id?<><div style={{width:10,height:10,border:`2px solid rgba(220,38,38,0.3)`,borderTop:`2px solid ${P.redDark}`,borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>Deleting...</>:"Delete"}
+            </button>}
+          </div>
+          {markingDone===v.id&&(
+            <div style={{marginTop:10,padding:12,background:"white",borderRadius:10,border:`1.5px solid ${P.greenLight}`}}>
+              <p style={{margin:"0 0 4px",fontSize:13,fontWeight:600,color:P.greenDark}}>When was it given?</p>
+              <p style={{margin:"0 0 8px",fontSize:11,color:"#94A3B8"}}>Leave blank to use the scheduled due date</p>
+              <input type="date" value={givenDate} onChange={e=>setGivenDate(e.target.value)} max={new Date().toISOString().split("T")[0]} placeholder="dd/mm/yyyy" aria-label="Date vaccine was given" title="Date vaccine was given (optional)" style={{marginBottom:10,WebkitAppearance:"none",fontSize:"16px"}}/>
+
+              <button onClick={()=>{setVaccineDetailsArray(prev=>[...prev,{id:uid(),name:"",batch:"",expiry:"",manufacturer:"",dateManufactured:"",photos:[]}]);}} aria-label="Add vaccine details" style={{marginBottom:10,padding:"7px 12px",borderRadius:10,background:P.purpleLight,color:P.purpleDark,fontWeight:600,fontSize:12,width:"100%"}}>+ Vaccine Details</button>
+
+              {vaccineDetailsArray.length>0&&(
+                <div style={{marginBottom:10,padding:10,background:"#F8FAFC",borderRadius:10}}>
+                  {vaccineDetailsArray.length>0&&vaccineDetailsArray.map((detail,idx)=>(
+                    <div key={detail.id} style={{marginBottom:10,padding:10,background:"white",borderRadius:8,border:`1px solid #E2E8F0`}}>
+                      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:8}}>
+                        <p style={{margin:0,fontSize:12,fontWeight:600,color:"#64748B"}}>Injection #{idx+1}</p>
+                        <button onClick={()=>setVaccineDetailsArray(prev=>prev.filter(d=>d.id!==detail.id))} aria-label={`Delete detail entry ${idx+1}`} style={{padding:"2px 6px",borderRadius:6,background:P.redLight,color:P.redDark,fontSize:11,fontWeight:600}}>Delete</button>
+                      </div>
+                      <input placeholder="Injection Name (e.g., Rotasil RTC, Pentaxim)" value={detail.name||""} onChange={e=>setVaccineDetailsArray(prev=>prev.map(d=>d.id===detail.id?{...d,name:e.target.value}:d))} style={{marginBottom:8}}/>
+                      <input placeholder="Batch Number" value={detail.batch||""} onChange={e=>setVaccineDetailsArray(prev=>prev.map(d=>d.id===detail.id?{...d,batch:e.target.value}:d))} style={{marginBottom:8}}/>
+                      <input placeholder="Expiry Date (e.g., 12/2025)" value={detail.expiry||""} onChange={e=>setVaccineDetailsArray(prev=>prev.map(d=>d.id===detail.id?{...d,expiry:e.target.value}:d))} style={{marginBottom:8}}/>
+                      <input placeholder="Manufacturer" value={detail.manufacturer||""} onChange={e=>setVaccineDetailsArray(prev=>prev.map(d=>d.id===detail.id?{...d,manufacturer:e.target.value}:d))} style={{marginBottom:8}}/>
+                      <input placeholder="Date Manufactured (e.g., 01/2024)" value={detail.dateManufactured||""} onChange={e=>setVaccineDetailsArray(prev=>prev.map(d=>d.id===detail.id?{...d,dateManufactured:e.target.value}:d))} style={{marginBottom:10}}/>
+                      <div style={{display:"flex",gap:6,marginBottom:10}}>
+                        <input type="file" accept="image/*" onChange={(e)=>{const file=e.target?.files?.[0];if(file)handleVaccinePhotoUpload(file,detail.id);}} style={{display:"none"}} aria-label={`Upload photo for injection ${idx+1}`}/>
+                        <button onClick={(e)=>{e.preventDefault();const input=e.currentTarget.parentElement?.querySelector('input[type="file"]');if(input)input.click();}} aria-label={`Add photo for injection ${idx+1}`} style={{flex:1,padding:"7px 12px",borderRadius:10,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:12}}>Add Photo</button>
+                      </div>
+                      {detail.photos&&detail.photos.length>0&&(
+                        <div style={{marginBottom:8,padding:8,background:"#F8FAFC",borderRadius:8}}>
+                          <p style={{margin:"0 0 6px",fontSize:11,fontWeight:600,color:"#64748B"}}>Photos ({detail.photos.length})</p>
+                          <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:6}}>
+                            {detail.photos.map((photo,pidx)=>(
+                              <div key={photo.id} style={{position:"relative",paddingBottom:"100%",background:"white",borderRadius:6,border:`1px solid #E2E8F0`,overflow:"hidden"}}>
+                                <img src={photo.preview||photo.path} style={{position:"absolute",top:0,left:0,width:"100%",height:"100%",objectFit:"cover",cursor:"pointer"}} onClick={()=>setViewingPhotoIdx(pidx)} alt={`Injection ${idx+1} photo ${pidx+1}`}/>
+                                <button onClick={()=>setVaccineDetailsArray(prev=>prev.map(d=>d.id===detail.id?{...d,photos:d.photos.filter(p=>p.id!==photo.id)}:d))} aria-label={`Delete photo ${pidx+1}`} style={{position:"absolute",top:2,right:2,width:18,height:18,padding:0,borderRadius:"50%",background:"rgba(255,59,48,0.9)",color:"white",fontSize:10,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center"}}>×</button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div style={{display:"flex",gap:8}}>
+                <button onClick={()=>{editingVaccineId===v.id?editVaccineDone(v.id):confirmMarkDone(v.id);}} disabled={markingDoneId===v.id} aria-label={`Confirm ${v.name} vaccination`} style={{flex:1,padding:"8px",borderRadius:12,background:P.green,color:"white",fontWeight:700,fontSize:13,opacity:markingDoneId===v.id?0.6:1,display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>
+                  {markingDoneId===v.id?<><div style={{width:14,height:14,border:`2px solid rgba(255,255,255,0.4)`,borderTop:`2px solid white`,borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/><span>Confirming...</span></>:"Confirm"}
+                </button>
+                <button onClick={()=>{setMarkingDone(null);setEditingVaccineId(null);setGivenDate("");setOcrImage(null);setOcrData(null);setVaccinePhotos([]);setViewingPhotoIdx(null);setVaccineDetailsArray([]);}} disabled={markingDoneId===v.id} aria-label="Cancel marking vaccine as done" style={{padding:"8px 14px",borderRadius:12,background:"#F1F5F9",color:"#64748B",fontSize:13,opacity:markingDoneId===v.id?0.5:1}}>Cancel</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function App(){
+  const[session,setSession]=React.useState(null);
+  const[authChecked,setAuthChecked]=React.useState(false);
+  const[loading,setLoading]=React.useState(true);
+  const[view,setView]=React.useState("home");
+  const[profiles,setProfiles]=React.useState([]);
+  const[selId,setSelId]=React.useState(null);
+  const[tab,setTab]=React.useState("upcoming");
+  const[expanded,setExpanded]=React.useState(null);
+  const[showAdd,setShowAdd]=React.useState(false);
+  const[showCustom,setShowCustom]=React.useState(false);
+  const[editProfile,setEditProfile]=React.useState(null);
+  const[markingDone,setMarkingDone]=React.useState(null);
+  const[givenDate,setGivenDate]=React.useState("");
+  const[newP,setNewP]=React.useState({name:"",dob:"",avatar:"🐶",photo:null,photoFile:null});
+  const[newV,setNewV]=React.useState({name:"",dueDate:"",notes:""});
+  const[authErr,setAuthErr]=React.useState("");
+  const[localData,setLocalData]=React.useState(null);
+  const[saving,setSaving]=React.useState(false);
+  const[toast,setToast]=React.useState(null);
+  const[migrating,setMigrating]=React.useState(false);
+  const[addingCustom,setAddingCustom]=React.useState(false);
+  const[markingDoneId,setMarkingDoneId]=React.useState(null);
+  const[deletingId,setDeletingId]=React.useState(null);
+  const[menuOpen,setMenuOpen]=React.useState(false);
+  const menuRef=React.useRef(null);
+  const isLoadingProfiles=React.useRef(false);
+  const[ocrImage,setOcrImage]=React.useState(null);
+  const[ocrData,setOcrData]=React.useState(null);
+  const[ocrLoading,setOcrLoading]=React.useState(false);
+  const[ocrShowReview,setOcrShowReview]=React.useState(false);
+  const[ocrError,setOcrError]=React.useState("");
+  const[vaccinePhotos,setVaccinePhotos]=React.useState([]);
+  const[viewingPhotoIdx,setViewingPhotoIdx]=React.useState(null);
+  const[vaccineDetailsArray,setVaccineDetailsArray]=React.useState([]);
+  const[editingVaccineId,setEditingVaccineId]=React.useState(null);
+  const[editingDetailId,setEditingDetailId]=React.useState(null);
+  const[pullRefresh,setPullRefresh]=React.useState(0);
+  const pullStartY=React.useRef(0);
+  const sel=profiles.find(p=>p.id===selId);
+  const CACHE_KEY="vaxbuddy_profiles_cache";
+  const CACHE_TTL=30*60*1000; // 30 minutes
+
+  function showToast(msg,type="success"){setToast({msg,type});setTimeout(()=>setToast(null),3500);}
+  function errToast(msg){showToast(msg,"error");}
+
+  function getCache(){try{const cached=JSON.parse(localStorage.getItem(CACHE_KEY));if(cached&&Date.now()-cached.timestamp<CACHE_TTL)return cached.data;localStorage.removeItem(CACHE_KEY);}catch{}return null;}
+  function setCache(data){try{localStorage.setItem(CACHE_KEY,JSON.stringify({data,timestamp:Date.now()}));}catch{}}
+  function clearCache(){try{localStorage.removeItem(CACHE_KEY);}catch{}}
+
+  // Catalyst authentication initialization
+  React.useEffect(()=>{
+    const initAuth=async()=>{
+      console.log("[Auth] Initializing authentication");
+      let sessionFound=false;
+
+      if(typeof catalyst!=="undefined"&&catalyst.auth){
+        console.log("[Auth] Catalyst SDK available");
+        console.log("[Auth] Catalyst.auth methods available:",Object.keys(catalyst.auth).join(", "));
+
+        // Try auth listener
+        try{
+          if(typeof catalyst.auth.onAuthStateChange==="function"){
+            console.log("[Auth] Setting up auth state listener");
+            const unsubscribe=catalyst.auth.onAuthStateChange((event,session)=>{
+              console.log("[Auth] State change event:",event,session);
+              if((event==="INITIAL_SESSION"||event==="SIGNED_IN")&&session?.user?.id){
+                console.log("[Auth] Got user from listener:",session.user.id);
+                setSession(session);
+                setAuthChecked(true);
+                loadProfiles(session.user.id);
+                sessionFound=true;
+              }else if(event==="SIGNED_OUT"){
+                setSession(null);setProfiles([]);setView("home");
+              }
+            });
+          }
+        }catch(e){
+          console.log("[Auth] Listener error:",e.message);
+        }
+
+        // Also try to access user directly from SDK (some SDKs expose currentUser)
+        try{
+          if(catalyst.auth.user){
+            console.log("[Auth] Found catalyst.auth.user:",catalyst.auth.user);
+            const uid=catalyst.auth.user.id||catalyst.auth.user.uid||catalyst.auth.user.user_id;
+            if(uid){
+              console.log("[Auth] Got user from direct access:",uid);
+              setSession({user:{id:uid}});
+              setAuthChecked(true);
+              loadProfiles(uid);
+              sessionFound=true;
+            }
+          }
+        }catch(e){
+          console.log("[Auth] Direct user access error:",e.message);
+        }
+
+        // Fallback: try getSession()
+        setTimeout(async()=>{
+          if(!sessionFound){
+            console.log("[Auth] Trying getSession()");
+            try{
+              const session=await catalyst.auth.getSession?.();
+              console.log("[Auth] getSession result:",session);
+              if(session?.user?.id){
+                console.log("[Auth] Got user from getSession():",session.user.id);
+                setSession(session);
+                setAuthChecked(true);
+                loadProfiles(session.user.id);
+                sessionFound=true;
+              }else if(session){
+                console.log("[Auth] getSession returned session but no user.id. Session keys:",Object.keys(session).join(", "));
+              }
+            }catch(e){
+              console.log("[Auth] getSession error:",e.message);
+            }
+          }
+
+          // Try getting current user via official Catalyst API
+          if(!sessionFound){
+            console.log("[Auth] Trying official Catalyst API");
+            try{
+              const projectId="47809000000013082";
+              const apiUrl=`https://vaxbuddy-60073404159.development.catalystserverless.in/baas/v1/project/${projectId}/project-user/current`;
+              console.log("[Auth] Calling:",apiUrl);
+              const res=await fetch(apiUrl,{
+                method:"GET",
+                credentials:"include",
+                headers:{"Content-Type":"application/json"}
+              });
+              console.log("[Auth] API response status:",res.status);
+              const data=await res.json();
+              console.log("[Auth] API response data:",data);
+
+              if(res.ok&&data.data){
+                const userId=data.data.id||data.data.user_id||data.data.userId;
+                if(userId){
+                  console.log("[Auth] Got user from Catalyst API:",userId);
+                  setSession({user:{id:userId}});
+                  setAuthChecked(true);
+                  loadProfiles(userId);
+                  sessionFound=true;
+                }
+              }else{
+                console.log("[Auth] API returned status:",res.status,"data:",data);
+              }
+            }catch(e){
+              console.log("[Auth] API call failed:",e.message);
+            }
+          }
+
+          // Try using catalyst.auth.currentUser if it exists
+          if(!sessionFound){
+            console.log("[Auth] Trying catalyst.auth.currentUser");
+            try{
+              const currentUser=catalyst.auth.currentUser;
+              if(currentUser){
+                console.log("[Auth] Found currentUser:",currentUser);
+                const uid=currentUser.id||currentUser.uid||currentUser.user_id;
+                if(uid){
+                  console.log("[Auth] Got user from currentUser:",uid);
+                  setSession({user:{id:uid}});
+                  setAuthChecked(true);
+                  loadProfiles(uid);
+                  sessionFound=true;
+                }
+              }
+            }catch(e){
+              console.log("[Auth] currentUser error:",e.message);
+            }
+          }
+
+          // Final fallback: user is authenticated but we can't get userID
+          if(!sessionFound){
+            console.log("[Auth] ⚠️  Could not retrieve user ID - user may be authenticated but profile data unavailable");
+            console.log("[Auth] Catalyst SDK state:",{
+              hasAuth:!!catalyst.auth,
+              hasMethods:catalyst.auth?Object.keys(catalyst.auth):[],
+              hasUser:!!catalyst.auth?.user,
+              hasCurrentUser:!!catalyst.auth?.currentUser
+            });
+            setAuthChecked(true);
+            setLoading(false);
+          }
+        },2000);
+      }else{
+        console.log("[Auth] ⚠️  Catalyst SDK not available - authentication won't work");
+        setAuthChecked(true);
+        setLoading(false);
+      }
+    };
+
+    initAuth();
+  },[]);
+
+  React.useEffect(()=>{
+    if(session){
+      const local=getLocal();
+      if(local?.profiles?.length>0)setLocalData(local);
+    }
+  },[session]);
+
+  React.useEffect(()=>{
+    if(session&&"Notification"in window&&Notification.permission==="default"){
+      Notification.requestPermission();
+    }
+  },[session]);
+
+  React.useEffect(()=>{
+    const handleClickOutside=(e)=>{
+      if(menuRef.current&&!menuRef.current.contains(e.target)){
+        setMenuOpen(false);
+      }
+    };
+    if(menuOpen){
+      document.addEventListener("click",handleClickOutside);
+      return()=>document.removeEventListener("click",handleClickOutside);
+    }
+  },[menuOpen]);
+
+  React.useEffect(()=>{
+    const handleTouchStart=(e)=>{
+      if(window.scrollY===0){pullStartY.current=e.touches[0].clientY;}
+    };
+    const handleTouchMove=(e)=>{
+      if(pullStartY.current>0&&window.scrollY===0){
+        const diff=e.touches[0].clientY-pullStartY.current;
+        if(diff>0)setPullRefresh(Math.min(diff,80));
+        else{pullStartY.current=0;setPullRefresh(0);}
+      }
+    };
+    const handleTouchEnd=()=>{
+      if(pullRefresh>60&&session){
+        clearCache();loadProfiles(session.user.id,true);showToast("Refreshing...");
+      }
+      setPullRefresh(0);pullStartY.current=0;
+    };
+    document.addEventListener("touchstart",handleTouchStart);
+    document.addEventListener("touchmove",handleTouchMove,{passive:true});
+    document.addEventListener("touchend",handleTouchEnd);
+    return()=>{
+      document.removeEventListener("touchstart",handleTouchStart);
+      document.removeEventListener("touchmove",handleTouchMove);
+      document.removeEventListener("touchend",handleTouchEnd);
+    };
+  },[pullRefresh,session]);
+
+  async function loadProfiles(uid,forceRefresh=false){
+    if(isLoadingProfiles.current){
+      console.log("[LoadProfiles] Already loading, skipping");
+      return;
+    }
+    isLoadingProfiles.current=true;
+
+    if(!forceRefresh){
+      const cached=getCache();
+      if(cached){
+        console.log("[LoadProfiles] Using cached data");
+        setProfiles(cached);
+        setLoading(false);
+        isLoadingProfiles.current=false;
+        if(Notification.permission==="granted")cached.forEach(p=>scheduleReminders(p.vaccines,p.name));
+        return;
+      }
+    }
+
+    setLoading(true);
+    console.log("[LoadProfiles] Starting profile load",forceRefresh?"(forced refresh)":"");
+    try{
+      console.log("[Query] Loading profiles for user:",uid);
+      const profileRes=await callCatalystFunction("loadProfiles",{userId:uid});
+      const profs=profileRes.data||[];
+      console.log("[LoadProfiles] Loaded",profs.length,"profiles");
+
+      const full=await Promise.all(profs.map(async p=>{
+        console.log("[Query] Loading vaccines for profile",p.name);
+        const vaccineRes=await callCatalystFunction("loadVaccines",{profileId:p.id});
+        const vaccines=vaccineRes.data||[];
+
+        let photoUrl=p.photo_url;
+        if(photoUrl)photoUrl=getPhotoUrl(photoUrl);
+
+        return{...p,photo_url:photoUrl,vaccines};
+      }));
+
+      setProfiles(full);
+      setCache(full);
+      console.log("[LoadProfiles] Completed");
+      if(Notification.permission==="granted")full.forEach(p=>scheduleReminders(p.vaccines,p.name));
+    }catch(err){
+      console.error("[LoadProfiles Error]",err);
+      errToast(err.message||"Failed to load profiles");
+    }finally{
+      setLoading(false);
+      isLoadingProfiles.current=false;
+    }
+  }
+
+  // Note: Using hosted Catalyst authentication (direct links in login page)
+  // No embedded login iframe needed - Catalyst will handle redirect back
+
+  async function signOut(){
+    try{
+      localStorage.removeItem(NOTIFICATION_KEY);
+      clearCache();
+
+      if(typeof catalyst!=="undefined"&&catalyst.auth&&typeof catalyst.auth.signOut==="function"){
+        console.log("[Auth] Signing out via Catalyst");
+        try{
+          await catalyst.auth.signOut();
+        }catch(e){
+          console.log("[Auth] SDK signOut failed (may be expected):",e.message);
+        }
+      }
+
+      setSession(null);
+      setProfiles([]);
+      setView("home");
+      showToast("Signed out successfully");
+    }catch(err){
+      console.error("[SignOut Error]",err);
+      errToast("Failed to sign out");
+    }
+  }
+
+  async function migrateLocalData(){
+    if(!localData||!session||migrating)return;
+    setMigrating(true);
+    try{
+      // Bulk import local profiles
+      for(const p of localData.profiles){
+        const profId=uid();
+        const vaxRows=p.vaccines.map(v=>({
+          id:uid(),profileId:profId,userId:session.user.id,
+          name:v.name,dueDate:v.dueDate,done:v.done,doneDate:v.doneDate||null,
+          notes:v.notes||null,ageMonths:v.ageMonths,custom:v.custom||false
+        }));
+
+        await callCatalystFunction("createProfile",{
+          id:profId,
+          userId:session.user.id,
+          name:p.name,
+          dob:p.dob,
+          avatar:p.avatar,
+          photo_url:p.photo||null,
+          vaccines:vaxRows
+        });
+      }
+
+      localStorage.removeItem(LOCAL_KEY);
+      setLocalData(null);
+      await loadProfiles(session.user.id);
+      showToast("Local data imported successfully!");
+    }catch(e){
+      errToast(e.message||"Import failed");
+    }
+    setMigrating(false);
+  }
+
+  // Upload photo to Catalyst File Store
+  async function uploadPhoto(file){
+    const ext=file.name.split(".").pop().toLowerCase();
+    const allowed=["jpg","jpeg","png","webp","heic"];
+    if(!allowed.includes(ext)){errToast("Unsupported image format. Allowed: JPG, PNG, WebP, HEIC");return null;}
+    if(file.size>MAX_PHOTO_SIZE){errToast("Photo must be under 5MB");return null;}
+
+    try{
+      // Convert file to base64
+      const reader=new FileReader();
+      const base64=await new Promise((resolve,reject)=>{
+        reader.onload=()=>resolve(reader.result.split(',')[1]);
+        reader.onerror=reject;
+        reader.readAsDataURL(file);
+      });
+
+      const res=await callCatalystFunction("uploadPhoto",{
+        filename:file.name,
+        filedata:base64,
+        user_id:session.user.id
+      });
+
+      if(!res.fileUrl)throw new Error("No file URL returned");
+      return res.fileUrl;
+    }catch(err){
+      errToast(err.message||"Failed to upload photo");
+      return null;
+    }
+  }
+
+  // Get photo URL (direct access in Catalyst File Store)
+  async function getSignedUrl(path){
+    if(!path)return null;
+    return getPhotoUrl(path);
+  }
+
+  // Extract vaccine data from image using Grok Vision
+  async function extractVaccineDataFromImage(file){
+    try{
+      // Convert file to base64
+      const base64=await new Promise((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>resolve(reader.result.split(',')[1]);
+        reader.onerror=()=>reject(reader.error);
+        reader.readAsDataURL(file);
+      });
+
+      // Call Catalyst serverless function
+      const result=await callCatalystFunction("extractVaccineData",{imageBase64:base64});
+
+      if(result.success&&result.data){
+        console.log("[Grok Extraction] Success",result.data);
+        return result.data;
+      }else{
+        console.log("[Grok Extraction] Failed",result.error);
+        return null;
+      }
+    }catch(error){
+      console.error("[Grok Extraction] Error:",error);
+      return null;
+    }
+  }
+
+  function handleVaccinePhotoUpload(file,detailId){
+    const reader=new FileReader();
+    reader.onload=(event)=>{
+      const preview=event.target?.result;
+      if(!preview)return;
+      const photoId=Date.now().toString();
+      uploadPhoto(file).then(path=>{
+        if(!path){errToast("Failed to upload photo");return;}
+        setVaccineDetailsArray(prev=>prev.map(d=>d.id===detailId?{...d,photos:[...(d.photos||[]),{id:photoId,path:path,preview:preview,uploadedAt:new Date().toISOString()}]}:d));
+      }).catch(err=>{errToast(err.message||"Failed to upload photo");});
+    };
+    reader.readAsDataURL(file);
+    extractVaccineDataFromImage(file).then(extractedData=>{
+      if(extractedData){
+        setVaccineDetailsArray(prev=>prev.map(d=>{if(d.id===detailId){return{...d,name:extractedData.name||d.name||'',batch:extractedData.batch||d.batch||'',expiry:extractedData.expiry||d.expiry||'',manufacturer:extractedData.manufacturer||d.manufacturer||'',dateManufactured:extractedData.dateManufactured||d.dateManufactured||''};}return d;}));
+        showToast('Vaccine data extracted from image!','success');
+      }else{
+        showToast('Could not extract vaccine data from image (optional, you can enter manually)','info');
+      }
+    }).catch(err=>{console.error('Extraction error:',err);showToast('Could not extract vaccine data (optional)','info');});
+  }
+
+  async function addProfile(){
+    if(!newP.name.trim()||!newP.dob){showToast("Name and date of birth are required","error");return;}
+    setSaving(true);
+    try{
+      let photoPath=null;
+      if(newP.photoFile){
+        photoPath=await uploadPhoto(newP.photoFile);
+        if(newP.photoFile&&!photoPath){setSaving(false);return;}
+      }
+
+      const profId=uid();
+      const vaxRows=IAP.map(v=>({
+        id:uid(),profileId:profId,userId:session.user.id,
+        name:v.name,dueDate:calcDue(newP.dob,v.am),done:false,
+        doneDate:null,notes:v.notes,ageMonths:v.am,custom:false,reminderSet:false,
+      }));
+
+      await callCatalystFunction("createProfile",{
+        id:profId,
+        userId:session.user.id,
+        name:newP.name.trim(),
+        dob:newP.dob,
+        avatar:newP.avatar,
+        photo_url:photoPath,
+        vaccines:vaxRows
+      });
+
+      setNewP({name:"",dob:"",avatar:"🐶",photo:null,photoFile:null});
+      setShowAdd(false);
+      await loadProfiles(session.user.id);
+      setSelId(profId);setView("child");
+      showToast("Profile created!");
+    }catch(e){errToast(e.message||"Failed to create profile");}
+    setSaving(false);
+  }
+
+  async function saveEditProfile(){
+    if(!editProfile.name.trim()||!editProfile.dob){showToast("Name and DOB required","error");return;}
+    setSaving(true);
+    try{
+      let photoPath=sel.photo_url||null;
+      if(editProfile.photoFile){
+        const p=await uploadPhoto(editProfile.photoFile);
+        if(!p){setSaving(false);return;}
+        photoPath=p;
+      }else if(editProfile.photo===null){
+        photoPath=null;
+      }
+
+      const dobChanged=editProfile.dob!==sel.dob;
+      if(dobChanged&&!confirm("Changing date of birth will recalculate all vaccine due dates. Continue?")){setSaving(false);return;}
+
+      const vaccineUpdates=dobChanged?sel.vaccines.filter(v=>!v.custom).map(v=>({
+        id:v.id,
+        due_date:calcDue(editProfile.dob,v.age_months)
+      })):[];
+
+      await callCatalystFunction("updateProfile",{
+        id:sel.id,
+        name:editProfile.name.trim(),
+        dob:editProfile.dob,
+        avatar:editProfile.avatar,
+        photo_url:photoPath,
+        vaccineUpdates
+      });
+
+      setEditProfile(null);
+      await loadProfiles(session.user.id);
+      showToast("Profile updated!");
+    }catch(e){errToast(e.message||"Failed to update profile");}
+    setSaving(false);
+  }
+
+  async function deleteProfile(id){
+    if(!confirm("Delete this profile and all vaccine data? This cannot be undone."))return;
+    setDeletingId(id);
+    try{
+      await callCatalystFunction("deleteProfile",{id});
+      setSelId(null);setView("home");
+      await loadProfiles(session.user.id);
+      showToast("Profile deleted");
+    }catch(e){errToast(e.message||"Failed to delete profile");}finally{setDeletingId(null);}
+  }
+
+  // FIX #9: Confetti only after confirmed DB write
+  async function confirmMarkDone(vid,ocrDataParam=null,isEditMode=false){
+    const vaccine = sel.vaccines.find(v=>v.id===vid);
+    const today = new Date().toISOString().split("T")[0];
+    const dateToSave = givenDate && givenDate.trim() ? givenDate : (vaccine?.due_date || today);
+
+    // Merge OCR data into first detail entry if provided
+    let detailsToSave = vaccineDetailsArray;
+    if(ocrDataParam){
+      if(detailsToSave.length===0){
+        detailsToSave=[{
+          id:uid(),
+          name:ocrDataParam.vaccineName||"",
+          batch:ocrDataParam.batchNumber||"",
+          expiry:ocrDataParam.expiryDate||"",
+          manufacturer:ocrDataParam.manufacturer||"",
+          dateManufactured:ocrDataParam.dateManufactured||"",
+          photos:[]
+        }];
+      }else{
+        detailsToSave=[{...detailsToSave[0],
+          name:ocrDataParam.vaccineName||detailsToSave[0].name||"",
+          batch:ocrDataParam.batchNumber||detailsToSave[0].batch||"",
+          expiry:ocrDataParam.expiryDate||detailsToSave[0].expiry||"",
+          manufacturer:ocrDataParam.manufacturer||detailsToSave[0].manufacturer||"",
+          dateManufactured:ocrDataParam.dateManufactured||detailsToSave[0].dateManufactured||""
+        },...detailsToSave.slice(1)];
+      }
+    }
+
+    // Serialize vaccine details array with photos
+    const notesToSave = serializeVaccineDetails(detailsToSave);
+
+    setMarkingDoneId(vid);
+    const originalVaccine=sel.vaccines.find(v=>v.id===vid);
+    try{
+      const updateData={done:true,reminder_set:false,notes:notesToSave,done_date:dateToSave};
+
+      await callCatalystFunction("markVaccineDone",{
+        id:vid,
+        ...updateData
+      });
+
+      setProfiles(prev=>prev.map(p=>p.id!==selId?p:{...p,
+        vaccines:p.vaccines.map(v=>v.id!==vid?v:{...v,...updateData})
+      }));
+      fireConfetti();
+      setMarkingDone(null);
+      setEditingVaccineId(null);
+      setGivenDate("");
+      setVaccinePhotos([]);
+      setVaccineDetailsArray([]);
+      setOcrData(null);
+      setOcrImage(null);
+    }catch(e){
+      errToast(e.message||"Failed to update vaccine");
+      setProfiles(prev=>prev.map(p=>p.id!==selId?p:{...p,
+        vaccines:p.vaccines.map(v=>v.id!==vid?v:originalVaccine)
+      }));
+    }finally{setMarkingDoneId(null);}
+  }
+
+  async function editVaccineDone(vid){
+    await confirmMarkDone(vid,null,true);
+  }
+
+  async function markUndone(vid){
+    try{
+      await callCatalystFunction("undoVaccine",{id:vid});
+      setProfiles(prev=>prev.map(p=>p.id!==selId?p:{...p,
+        vaccines:p.vaccines.map(v=>v.id!==vid?v:{...v,done:false,done_date:null,photos:null,notes:null})
+      }));
+    }catch(e){errToast(e.message||"Failed to undo vaccine");}
+  }
+
+  async function addCustomVaccine(){
+    if(!newV.name.trim()||!newV.dueDate){showToast("Name and due date required","error");return;}
+    setAddingCustom(true);
+    try{
+      const vid=uid();
+      await callCatalystFunction("createCustomVaccine",{
+        id:vid,
+        profileId:selId,
+        userId:session.user.id,
+        name:newV.name.trim(),
+        dueDate:newV.dueDate,
+        notes:newV.notes||null,
+        done:false,
+        custom:true
+      });
+
+      setProfiles(prev=>prev.map(p=>p.id!==selId?p:{...p,
+        vaccines:[...p.vaccines,{id:vid,profileId:selId,name:newV.name.trim(),dueDate:newV.dueDate,notes:newV.notes||null,done:false,custom:true,ageMonths:null,reminderSet:false}]
+      }));
+      setNewV({name:"",dueDate:"",notes:""});setShowCustom(false);
+      showToast("Custom vaccine added!");
+    }catch(e){errToast(e.message||"Failed to add vaccine");}finally{setAddingCustom(false);}
+  }
+
+  async function deleteCustomVaccine(vid){
+    if(!confirm("Delete this custom vaccine?"))return;
+    setDeletingId(vid);
+    try{
+      await callCatalystFunction("deleteVaccine",{id:vid});
+      setProfiles(prev=>prev.map(p=>p.id!==selId?p:{...p,vaccines:p.vaccines.filter(v=>v.id!==vid)}));
+      showToast("Vaccine deleted");
+    }catch(e){errToast(e.message||"Failed to delete vaccine");}finally{setDeletingId(null);}
+  }
+
+  // ── Loader ──
+  const Loader=({size=32,inline=false})=>(
+    <div style={{display:"flex",alignItems:"center",justifyContent:"center",width:inline?undefined:"100%"}}>
+      <div style={{width:size,height:size,border:`3px solid ${P.purpleLight}`,borderTop:`3px solid ${P.purple}`,borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>
+    </div>
+  );
+
+  // ── Toast ──
+  const Toast=()=>toast?(
+    <div style={{position:"fixed",top:16,left:"50%",transform:"translateX(-50%)",
+      background:toast.type==="success"?P.green:P.red,color:"white",
+      padding:"10px 20px",borderRadius:20,fontSize:13,fontWeight:600,
+      zIndex:9999,boxShadow:"0 4px 12px rgba(0,0,0,0.2)",whiteSpace:"nowrap",maxWidth:"90vw",textAlign:"center"}}>
+      {toast.msg}
+    </div>
+  ):null;
+
+  if(!authChecked||loading){
+    return(
+      <div style={{display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",height:"100vh",gap:16}}>
+        <div className="spinner"/>
+        <p style={{color:"#94A3B8",fontSize:13}}>Loading VaxBuddy...</p>
+      </div>
+    );
+  }
+
+  // ── LOGIN ──
+  if(!session&&authChecked){
+    return(
+      <div style={{minHeight:"100vh",background:`linear-gradient(135deg,${P.pinkLight},${P.purpleLight})`,display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",padding:"2rem 1rem",fontFamily:"system-ui,sans-serif"}}>
+        <div style={{maxWidth:400,width:"100%"}}>
+          <div style={{textAlign:"center",marginBottom:"2rem"}}>
+            <p style={{fontSize:48,margin:0}}>💉</p>
+            <h1 style={{fontSize:28,fontWeight:800,color:P.purpleDark,margin:"12px 0 8px"}}>VaxBuddy</h1>
+            <p style={{fontSize:14,color:"#64748B",margin:0}}>Track your child's vaccination journey</p>
+          </div>
+
+          <div style={{background:"white",borderRadius:20,padding:"2rem",boxShadow:"0 8px 32px rgba(0,0,0,0.1)"}}>
+            <p style={{fontSize:13,color:"#64748B",marginBottom:"1.5rem",textAlign:"center",fontWeight:600}}>Sign in to your account</p>
+
+            {/* Catalyst Hosted Login Links */}
+            <a href="https://vaxbuddy-60073404159.development.catalystserverless.in/__catalyst/auth/login" style={{display:"block",width:"100%",padding:"12px",borderRadius:12,background:`linear-gradient(135deg,${P.pink},${P.purple})`,color:"white",fontWeight:700,fontSize:15,textAlign:"center",textDecoration:"none",marginBottom:"10px",boxShadow:`0 4px 14px ${P.pink}55`,transition:"transform 0.1s,opacity 0.1s"}}>
+              Sign In
+            </a>
+
+            <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:"12px"}}>
+              <div style={{flex:1,height:"1px",background:"#E2E8F0"}}/>
+              <p style={{margin:0,fontSize:12,color:"#94A3B8",fontWeight:500}}>New user?</p>
+              <div style={{flex:1,height:"1px",background:"#E2E8F0"}}/>
+            </div>
+
+            <a href="https://vaxbuddy-60073404159.development.catalystserverless.in/__catalyst/auth/signup" style={{display:"block",width:"100%",padding:"12px",borderRadius:12,background:"#F1F5F9",color:"#64748B",fontWeight:700,fontSize:15,textAlign:"center",textDecoration:"none",border:`1.5px solid #E2E8F0`,transition:"transform 0.1s,opacity 0.1s"}}>
+              Create Account
+            </a>
+
+            <p style={{fontSize:11,color:"#94A3B8",textAlign:"center",margin:"1.5rem 0 0"}}>Secure login powered by Zoho Catalyst</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── HOME ──
+  if(view==="home"){
+    const totalOverdue=profiles.reduce((s,p)=>s+p.vaccines.filter(v=>!v.done&&new Date(v.due_date)<new Date()).length,0);
+    return(
+      <div style={{padding:"1.5rem 1rem 2rem",fontFamily:"system-ui,sans-serif"}}>
+        <Toast/>
+        {pullRefresh>0&&<div style={{position:"fixed",top:0,left:0,right:0,height:pullRefresh,background:`linear-gradient(180deg,${P.purpleLight},transparent)`,display:"flex",alignItems:"center",justifyContent:"center",zIndex:100}}>
+          {pullRefresh>60&&<div style={{width:24,height:24,border:`3px solid ${P.purple}`,borderTop:`3px solid transparent`,borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/>}
+        </div>}
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"flex-start",marginBottom:20}}>
+          <div>
+            <h1 style={{fontSize:24,fontWeight:800,background:`linear-gradient(135deg,${P.pink},${P.purple})`,WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent",margin:0}}>VaxBuddy 💉</h1>
+            <p style={{fontSize:12,color:"#94A3B8",margin:"2px 0 0"}}>{session.user.email}</p>
+          </div>
+          <button onClick={signOut} aria-label="Log out" style={{padding:"6px 12px",borderRadius:10,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:12}}>Log out</button>
+        </div>
+
+        {localData&&(
+          <div style={{background:P.purpleLight,border:`1.5px solid ${P.purple}`,borderRadius:14,padding:"12px 14px",marginBottom:14}}>
+            <p style={{margin:"0 0 4px",fontWeight:700,fontSize:13,color:P.purpleDark}}>📦 Local data found!</p>
+            <p style={{margin:"0 0 10px",fontSize:12,color:P.purple}}>{localData.profiles.length} child profile(s) on this device. Import to your account?</p>
+            <div style={{display:"flex",gap:8}}>
+              <button onClick={migrateLocalData} disabled={migrating} style={{flex:1,padding:"8px",borderRadius:10,background:P.purple,color:"white",fontWeight:700,fontSize:12,display:"flex",alignItems:"center",justifyContent:"center",gap:6}}>{migrating?<><div style={{width:12,height:12,border:`2px solid rgba(255,255,255,0.3)`,borderTop:`2px solid white`,borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/><span>Importing...</span></>:"Yes, import"}</button>
+              <button onClick={()=>{setLocalData(null);localStorage.removeItem(LOCAL_KEY);}} style={{padding:"8px 12px",borderRadius:10,background:"white",color:"#64748B",fontSize:12}}>Discard</button>
+            </div>
+          </div>
+        )}
+
+        {totalOverdue>0&&(
+          <div style={{background:P.redLight,border:`1.5px solid ${P.red}`,borderRadius:14,padding:"10px 14px",marginBottom:14,display:"flex",alignItems:"center",gap:10}} role="alert">
+            <span style={{fontSize:22}} aria-label="warning">🚨</span>
+            <div>
+              <p style={{margin:0,fontWeight:700,fontSize:13,color:P.redDark}}>{totalOverdue} vaccine{totalOverdue>1?"s":""} overdue!</p>
+              <p style={{margin:0,fontSize:12,color:P.red}}>Tap a child to view details</p>
+            </div>
+          </div>
+        )}
+
+        {profiles.map(p=>{
+          const total=p.vaccines.length,done=p.vaccines.filter(v=>v.done).length;
+          const overdue=p.vaccines.filter(v=>!v.done&&new Date(v.due_date)<new Date()).length;
+          const soon=p.vaccines.filter(v=>!v.done&&getStatus(v.due_date).diff>=0&&getStatus(v.due_date).diff<=7).length;
+          const pct=total>0?Math.round(done/total*100):0;
+          const ageMs=Date.now()-new Date(p.dob).getTime();
+          const ageYears=Math.floor(ageMs/1000/60/60/24/365.25);
+          const ageMos=Math.floor((ageMs/1000/60/60/24/365.25%1)*12);
+          const ageStr=ageYears>0?`${ageYears}y ${ageMos}m old`:`${Math.floor(ageMs/1000/60/60/24/30)}m old`;
+          return(
+            <div key={p.id} onClick={()=>{setSelId(p.id);setView("child");setTab("upcoming");setExpanded(null);}} role="button" tabIndex={0} aria-label={`${p.name}, ${done} of ${total} vaccines completed`}
+              style={{background:"white",border:"1.5px solid #F1F5F9",borderRadius:18,padding:"14px 16px",marginBottom:10,cursor:"pointer",boxShadow:"0 2px 8px rgba(0,0,0,0.05)"}}>
+              <div style={{display:"flex",alignItems:"center",gap:12}}>
+                <div style={{width:52,height:52,borderRadius:"50%",background:`linear-gradient(135deg,${P.pinkLight},${P.purpleLight})`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:26,border:`2px solid ${P.pink}44`,flexShrink:0,overflow:"hidden"}}>
+                  {p.photo_url?<img src={p.photo_url} style={{width:"100%",height:"100%",objectFit:"cover"}}/>:p.avatar}
+                </div>
+                <div style={{flex:1}}>
+                  <p style={{margin:0,fontWeight:700,fontSize:16,color:"#1E293B"}}>{p.name}</p>
+                  <p style={{margin:"2px 0 6px",fontSize:12,color:"#94A3B8"}}>{ageStr}</p>
+                  <div style={{background:"#F1F5F9",borderRadius:20,height:6,overflow:"hidden"}}>
+                    <div style={{height:6,borderRadius:20,width:`${pct}%`,background:`linear-gradient(90deg,${P.pink},${P.purple})`}}/>
+                  </div>
+                  <p style={{margin:"4px 0 0",fontSize:11,color:"#94A3B8"}}>{done}/{total} completed ({pct}%)</p>
+                </div>
+              </div>
+              <div style={{display:"flex",gap:6,marginTop:10,flexWrap:"wrap"}}>
+                {overdue>0&&<span style={{fontSize:11,padding:"3px 10px",borderRadius:20,background:P.redLight,color:P.redDark,fontWeight:600}}>{overdue} overdue</span>}
+                {soon>0&&<span style={{fontSize:11,padding:"3px 10px",borderRadius:20,background:P.yellowLight,color:P.yellowDark,fontWeight:600}}>⏰ {soon} this week</span>}
+                <span style={{fontSize:11,padding:"3px 10px",borderRadius:20,background:P.greenLight,color:P.greenDark,fontWeight:600}}>{done} done</span>
+              </div>
+            </div>
+          );
+        })}
+
+        {profiles.length===0&&!showAdd&&(
+          <div style={{textAlign:"center",padding:"3rem 1rem"}}>
+            <p style={{fontSize:48,margin:0}}>👶</p>
+            <p style={{fontWeight:700,color:"#1E293B",margin:"10px 0 4px",fontSize:16}}>No children added yet</p>
+            <p style={{fontSize:13,color:"#94A3B8"}}>Add your first child to get started</p>
+          </div>
+        )}
+
+        {!showAdd&&<button onClick={()=>setShowAdd(true)} aria-label="Add a new child profile" style={{width:"100%",padding:14,borderRadius:16,background:`linear-gradient(135deg,${P.pink},${P.purple})`,color:"white",fontSize:15,fontWeight:700,marginTop:6,boxShadow:`0 4px 14px ${P.pink}55`}}>+ Add a child 🌟</button>}
+
+        {showAdd&&(
+          <div style={{background:"white",border:`2px dashed ${P.pink}`,borderRadius:18,padding:16,marginTop:10}}>
+            <p style={{margin:"0 0 12px",fontWeight:700,fontSize:15,color:P.pinkDark}}>New child profile</p>
+            <input placeholder="Child's name *" value={newP.name} onChange={e=>setNewP({...newP,name:e.target.value})} style={{marginBottom:8}}/>
+            <label style={{fontSize:12,color:"#64748B",display:"block",marginBottom:4}}>Date of birth *</label>
+            <input type="date" value={newP.dob} onChange={e=>setNewP({...newP,dob:e.target.value})} max={new Date().toISOString().split("T")[0]} aria-label="Child date of birth" title="Child's date of birth" style={{marginBottom:12,WebkitAppearance:"none",fontSize:"16px"}}/>
+            <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:10}}>
+              <div style={{width:56,height:56,borderRadius:"50%",border:`2px dashed ${P.pink}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:28,overflow:"hidden",flexShrink:0,background:P.pinkLight}}>
+                {newP.photo?<img src={newP.photo} style={{width:"100%",height:"100%",objectFit:"cover"}}/>:newP.avatar}
+              </div>
+              <div style={{flex:1}}>
+                <label style={{display:"block",padding:"8px 14px",borderRadius:12,background:`linear-gradient(135deg,${P.pink},${P.purple})`,color:"white",fontWeight:600,fontSize:12,textAlign:"center",cursor:"pointer"}}>
+                  Upload photo
+                  <input type="file" accept="image/*" style={{display:"none"}} onChange={e=>{
+                    const f=e.target.files[0];if(!f)return;
+                    setNewP(prev=>({...prev,photoFile:f}));
+                    const r=new FileReader();r.onload=ev=>setNewP(prev=>({...prev,photo:ev.target.result}));r.readAsDataURL(f);
+                  }} aria-label="Upload child profile photo"/>
+                </label>
+                {newP.photo&&<button onClick={()=>setNewP({...newP,photo:null,photoFile:null,avatar:"🐶"})} style={{marginTop:6,width:"100%",padding:"6px",borderRadius:10,background:P.redLight,color:P.redDark,fontSize:12,fontWeight:600}}>Remove</button>}
+              </div>
+            </div>
+            <p style={{fontSize:11,color:"#94A3B8",margin:"0 0 6px"}}>Or pick an emoji</p>
+            <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:14}}>
+              {AVATARS.map(a=>(
+                <span key={a} onClick={()=>setNewP({...newP,avatar:a,photo:null,photoFile:null})} style={{fontSize:22,cursor:"pointer",width:38,height:38,display:"flex",alignItems:"center",justifyContent:"center",borderRadius:10,border:`2px solid ${!newP.photo&&newP.avatar===a?P.pink:"transparent"}`,background:!newP.photo&&newP.avatar===a?P.pinkLight:"#F8FAFC"}}>{a}</span>
+              ))}
+            </div>
+            <div style={{display:"flex",gap:8}}>
+              <button onClick={addProfile} disabled={saving||!newP.name||!newP.dob} aria-label="Create child profile"
+                style={{flex:1,padding:10,borderRadius:12,background:`linear-gradient(135deg,${P.pink},${P.purple})`,color:"white",fontWeight:700,opacity:(saving||!newP.name||!newP.dob)?0.6:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+                {saving?<><Loader size={18} inline/><span>Creating...</span></>:"Create profile"}
+              </button>
+              <button onClick={()=>{setShowAdd(false);setNewP({name:"",dob:"",avatar:"🐶",photo:null,photoFile:null});}} aria-label="Cancel adding profile" style={{padding:"10px 16px",borderRadius:12,background:"#F1F5F9",color:"#64748B"}}>Cancel</button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ── CHILD VIEW ──
+  if(view==="child"&&sel){
+    const allVax=sel.vaccines;
+    const getAgeMonths=(v)=>{
+      if(v.age_months!=null)return v.age_months;
+      const dobMs=new Date(sel.dob).getTime();
+      const dueMs=new Date(v.due_date).getTime();
+      return(dueMs-dobMs)/(1000*60*60*24*30.44);
+    };
+    const sortByAge=(arr)=>[...arr].sort((a,b)=>getAgeMonths(a)-getAgeMonths(b));
+    const overdue=sortByAge(allVax.filter(v=>!v.done&&new Date(v.due_date)<new Date()));
+    const upcoming7=sortByAge(allVax.filter(v=>!v.done&&getStatus(v.due_date).diff>=0&&getStatus(v.due_date).diff<=7));
+    const upcoming30=sortByAge(allVax.filter(v=>!v.done&&getStatus(v.due_date).diff>7&&getStatus(v.due_date).diff<=30));
+    const future=allVax.filter(v=>!v.done&&getStatus(v.due_date).diff>30);
+    const done=sortByAge(allVax.filter(v=>v.done));
+    const sortedFuture=sortByAge(future);
+    const sortedAll=sortByAge(allVax);
+    const TABS=[
+      {key:"upcoming",label:"Due soon",count:overdue.length+upcoming7.length},
+      {key:"all",label:"All",count:allVax.length},
+      {key:"done",label:"Done",count:done.length},
+    ];
+    return(
+      <div style={{padding:"0.75rem 1rem 3rem",fontFamily:"system-ui,sans-serif"}}>
+        <Toast/>
+        <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:16}}>
+          <button onClick={()=>{setView("home");setSelId(null);setEditProfile(null);}} aria-label="Go back to home" style={{padding:"6px 12px",borderRadius:10,background:"#F1F5F9",color:"#64748B",fontWeight:600}}>← Back</button>
+          <div onClick={()=>setEditProfile({name:sel.name,dob:sel.dob,avatar:sel.avatar,photo:sel.photo_url,photoFile:null})}
+            style={{width:42,height:42,borderRadius:"50%",background:`linear-gradient(135deg,${P.pinkLight},${P.purpleLight})`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,border:`2px solid ${P.pink}44`,overflow:"hidden",cursor:"pointer",flexShrink:0}}>
+            {sel.photo_url?<img src={sel.photo_url} style={{width:"100%",height:"100%",objectFit:"cover"}}/>:sel.avatar}
+          </div>
+          <div style={{flex:1,minWidth:0}}>
+            <p style={{margin:0,fontWeight:700,fontSize:16,color:"#1E293B"}}>{sel.name}</p>
+            <p style={{margin:0,fontSize:11,color:"#94A3B8"}}>Born {new Date(sel.dob).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})}</p>
+          </div>
+          <div ref={menuRef} style={{position:"relative"}}>
+            <button onClick={()=>setMenuOpen(!menuOpen)} aria-label="Actions menu" aria-expanded={menuOpen} style={{padding:"6px 10px",borderRadius:10,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:16}}>⋮</button>
+            {menuOpen&&(
+              <div style={{position:"absolute",top:"100%",right:0,marginTop:6,background:"white",border:`1.5px solid ${P.purpleLight}`,borderRadius:12,boxShadow:"0 4px 12px rgba(0,0,0,0.1)",zIndex:1000,minWidth:160}} role="menu">
+                <button onClick={()=>{const completedVaxes=sel.vaccines.filter(v=>v.done).sort((a,b)=>new Date(b.done_date)-new Date(a.done_date));generateVaccinePDF(sel,completedVaxes);setMenuOpen(false);}} aria-label="Export vaccination record as PDF" role="menuitem" style={{display:"flex",alignItems:"center",gap:10,width:"100%",padding:"12px 14px",border:"none",background:"none",cursor:"pointer",fontSize:14,color:"#1E293B",fontWeight:500,borderBottom:`1px solid ${P.purpleLight}`}}>
+                  <span>Export PDF</span>
+                </button>
+                <button onClick={()=>{setEditProfile({name:sel.name,dob:sel.dob,avatar:sel.avatar,photo:sel.photo_url,photoFile:null});setMenuOpen(false);}} disabled={deletingId===sel.id} aria-label="Edit child profile" role="menuitem" style={{display:"flex",alignItems:"center",gap:10,width:"100%",padding:"12px 14px",border:"none",background:"none",cursor:"pointer",fontSize:14,color:"#1E293B",fontWeight:500,borderBottom:`1px solid ${P.purpleLight}`,opacity:deletingId===sel.id?0.5:1}}>
+                  <span>Edit Profile</span>
+                </button>
+                <button onClick={()=>{deleteProfile(sel.id);setMenuOpen(false);}} disabled={deletingId===sel.id} aria-label="Delete child profile permanently" role="menuitem" style={{display:"flex",alignItems:"center",gap:10,width:"100%",padding:"12px 14px",border:"none",background:"none",cursor:"pointer",fontSize:14,color:P.redDark,fontWeight:500,opacity:deletingId===sel.id?0.5:1}}>
+                  {deletingId===sel.id?<><div style={{width:12,height:12,border:`2px solid rgba(220,38,38,0.3)`,borderTop:`2px solid ${P.redDark}`,borderRadius:"50%",animation:"spin 0.8s linear infinite"}}/><span>Deleting...</span></>:<span>Delete Profile</span>}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {editProfile&&(
+          <div style={{background:"white",border:`2px dashed ${P.purple}`,borderRadius:18,padding:16,marginBottom:16}}>
+            <p style={{margin:"0 0 12px",fontWeight:700,fontSize:15,color:P.purpleDark}}>Edit profile</p>
+            <input placeholder="Child's name *" value={editProfile.name} onChange={e=>setEditProfile({...editProfile,name:e.target.value})} style={{marginBottom:8}}/>
+            <label style={{fontSize:12,color:"#64748B",display:"block",marginBottom:4}}>Date of birth *</label>
+            <input type="date" value={editProfile.dob} onChange={e=>setEditProfile({...editProfile,dob:e.target.value})} max={new Date().toISOString().split("T")[0]} aria-label="Child date of birth" title="Child's date of birth" style={{marginBottom:12,WebkitAppearance:"none",fontSize:"16px"}}/>
+            <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:10}}>
+              <div style={{width:52,height:52,borderRadius:"50%",border:`2px dashed ${P.purple}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:26,overflow:"hidden",flexShrink:0,background:P.purpleLight}}>
+                {editProfile.photo?<img src={editProfile.photo} style={{width:"100%",height:"100%",objectFit:"cover"}}/>:editProfile.avatar}
+              </div>
+              <div style={{flex:1}}>
+                <label style={{display:"block",padding:"7px 14px",borderRadius:12,background:`linear-gradient(135deg,${P.purple},${P.teal})`,color:"white",fontWeight:600,fontSize:12,textAlign:"center",cursor:"pointer"}}>
+                  📷 Change photo
+                  <input type="file" accept="image/*" style={{display:"none"}} onChange={e=>{
+                    const f=e.target.files[0];if(!f)return;
+                    setEditProfile(prev=>({...prev,photoFile:f}));
+                    const r=new FileReader();r.onload=ev=>setEditProfile(prev=>({...prev,photo:ev.target.result}));r.readAsDataURL(f);
+                  }} aria-label="Upload or change child profile photo"/>
+                </label>
+                {editProfile.photo&&<button onClick={()=>setEditProfile({...editProfile,photo:null,photoFile:null})} style={{marginTop:6,width:"100%",padding:"5px",borderRadius:10,background:P.redLight,color:P.redDark,fontSize:12,fontWeight:600}}>Remove</button>}
+              </div>
+            </div>
+            <div style={{display:"flex",flexWrap:"wrap",gap:6,marginBottom:12}}>
+              {AVATARS.map(a=>(
+                <span key={a} onClick={()=>setEditProfile({...editProfile,avatar:a,photo:null,photoFile:null})} style={{fontSize:20,cursor:"pointer",width:34,height:34,display:"flex",alignItems:"center",justifyContent:"center",borderRadius:8,border:`2px solid ${!editProfile.photo&&editProfile.avatar===a?P.purple:"transparent"}`,background:!editProfile.photo&&editProfile.avatar===a?P.purpleLight:"#F8FAFC"}}>{a}</span>
+              ))}
+            </div>
+            {editProfile.dob!==sel.dob&&<div style={{background:P.yellowLight,borderRadius:10,padding:"8px 12px",marginBottom:12}}><p style={{margin:0,fontSize:12,color:P.yellowDark,fontWeight:600}}>Changing DOB recalculates all IAP vaccine due dates. Custom vaccine dates are unchanged.</p></div>}
+            <div style={{display:"flex",gap:8}}>
+              <button onClick={saveEditProfile} disabled={saving||!editProfile.name||!editProfile.dob} aria-label="Save profile changes"
+                style={{flex:1,padding:10,borderRadius:12,background:`linear-gradient(135deg,${P.purple},${P.teal})`,color:"white",fontWeight:700,opacity:(saving||!editProfile.name||!editProfile.dob)?0.6:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+                {saving?<><Loader size={18} inline/><span>Saving...</span></>:"Save changes"}
+              </button>
+              <button onClick={()=>setEditProfile(null)} aria-label="Cancel profile edit" style={{padding:"10px 16px",borderRadius:12,background:"#F1F5F9",color:"#64748B"}}>Cancel</button>
+            </div>
+          </div>
+        )}
+
+        <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8,marginBottom:16}}>
+          {[[overdue.length,"Overdue",P.redLight,P.redDark],[upcoming7.length,"This week",P.yellowLight,P.yellowDark],[done.length,"Done",P.greenLight,P.greenDark]].map(([n,lb,bg,tc])=>(
+            <div key={lb} style={{background:bg,borderRadius:14,padding:"10px 6px",textAlign:"center"}}>
+              <p style={{margin:"2px 0",fontWeight:700,fontSize:20,color:tc}}>{n}</p>
+              <p style={{margin:0,fontSize:10,color:tc,fontWeight:500}}>{lb}</p>
+            </div>
+          ))}
+        </div>
+
+        <div style={{display:"flex",gap:6,marginBottom:14,overflowX:"auto",paddingBottom:4,alignItems:"center"}} role="tablist">
+          {TABS.map(t=>(
+            <button key={t.key} onClick={()=>setTab(t.key)} role="tab" aria-selected={tab===t.key} aria-label={`${t.label}, ${t.count} vaccines`} style={{padding:"7px 14px",borderRadius:20,whiteSpace:"nowrap",background:tab===t.key?`linear-gradient(135deg,${P.pink},${P.purple})`:"#F1F5F9",color:tab===t.key?"white":"#64748B",fontWeight:600,fontSize:12,boxShadow:tab===t.key?`0 3px 10px ${P.pink}44`:"none",flexShrink:0}}>
+              {t.label} ({t.count})
+            </button>
+          ))}
+          <button onClick={()=>setShowCustom(!showCustom)} aria-label="Add custom vaccine" style={{padding:"7px 14px",borderRadius:20,whiteSpace:"nowrap",background:P.purpleLight,color:P.purpleDark,fontWeight:600,fontSize:12,marginLeft:"auto",flexShrink:0}}>+ Custom</button>
+        </div>
+
+        {showCustom&&(
+          <div style={{background:"white",border:`2px dashed ${P.purple}`,borderRadius:16,padding:14,marginBottom:14}}>
+            <p style={{margin:"0 0 10px",fontWeight:700,fontSize:14,color:P.purpleDark}}>Add custom vaccine</p>
+            <input placeholder="Vaccine name *" value={newV.name} onChange={e=>setNewV({...newV,name:e.target.value})} style={{marginBottom:8}}/>
+            <label style={{fontSize:12,color:"#64748B",display:"block",marginBottom:4}}>Due date *</label>
+            <input type="date" value={newV.dueDate} onChange={e=>setNewV({...newV,dueDate:e.target.value})} min={sel.dob} max={new Date(new Date(sel.dob).getFullYear()+18,new Date(sel.dob).getMonth(),new Date(sel.dob).getDate()).toISOString().split("T")[0]} aria-label="Vaccine due date" title="Vaccine due date" style={{marginBottom:8,WebkitAppearance:"none",fontSize:"16px"}}/>
+            <input placeholder="Notes (optional)" value={newV.notes} onChange={e=>setNewV({...newV,notes:e.target.value})} style={{marginBottom:12}}/>
+            <div style={{display:"flex",gap:8}}>
+              <button onClick={addCustomVaccine} disabled={!newV.name||!newV.dueDate||addingCustom} aria-label="Add custom vaccine" style={{flex:1,padding:9,borderRadius:12,background:`linear-gradient(135deg,${P.purple},${P.teal})`,color:"white",fontWeight:700,opacity:(!newV.name||!newV.dueDate||addingCustom)?0.6:1,display:"flex",alignItems:"center",justifyContent:"center",gap:8}}>
+                {addingCustom?<><Loader size={16} inline/><span>Adding...</span></>:"Add custom"}
+              </button>
+              <button onClick={()=>{setShowCustom(false);setNewV({name:"",dueDate:"",notes:""});}} disabled={addingCustom} aria-label="Cancel adding custom vaccine" style={{padding:"9px 14px",borderRadius:12,background:"#F1F5F9",color:"#64748B",opacity:addingCustom?0.5:1}}>Cancel</button>
+            </div>
+          </div>
+        )}
+
+        {tab==="upcoming"&&(
+          <>
+            {overdue.length>0&&<><p style={{margin:"0 0 8px",fontSize:12,fontWeight:700,color:P.redDark}}>🔴 OVERDUE</p>{overdue.map(v=><VaxCard key={v.id} v={v} expanded={expanded} setExpanded={setExpanded} markingDone={markingDone} setMarkingDone={setMarkingDone} givenDate={givenDate} setGivenDate={setGivenDate} vaccinePhotos={vaccinePhotos} setVaccinePhotos={setVaccinePhotos} viewingPhotoIdx={viewingPhotoIdx} setViewingPhotoIdx={setViewingPhotoIdx} markingDoneId={markingDoneId} deletingId={deletingId} confirmMarkDone={confirmMarkDone} markUndone={markUndone} deleteCustomVaccine={deleteCustomVaccine} uploadPhoto={uploadPhoto} getSignedUrl={getSignedUrl} getStatus={getStatus} getAgeLabel={getAgeLabel} P={P} ocrImage={ocrImage} setOcrImage={setOcrImage} ocrData={ocrData} setOcrData={setOcrData} vaccineDetailsArray={vaccineDetailsArray} setVaccineDetailsArray={setVaccineDetailsArray} editingVaccineId={editingVaccineId} setEditingVaccineId={setEditingVaccineId} editVaccineDone={editVaccineDone} handleVaccinePhotoUpload={handleVaccinePhotoUpload}/>)}</>}
+            {upcoming7.length>0&&<><p style={{margin:"10px 0 8px",fontSize:12,fontWeight:700,color:P.yellowDark}}>⏰ THIS WEEK</p>{upcoming7.map(v=><VaxCard key={v.id} v={v} expanded={expanded} setExpanded={setExpanded} markingDone={markingDone} setMarkingDone={setMarkingDone} givenDate={givenDate} setGivenDate={setGivenDate} vaccinePhotos={vaccinePhotos} setVaccinePhotos={setVaccinePhotos} viewingPhotoIdx={viewingPhotoIdx} setViewingPhotoIdx={setViewingPhotoIdx} markingDoneId={markingDoneId} deletingId={deletingId} confirmMarkDone={confirmMarkDone} markUndone={markUndone} deleteCustomVaccine={deleteCustomVaccine} uploadPhoto={uploadPhoto} getSignedUrl={getSignedUrl} getStatus={getStatus} getAgeLabel={getAgeLabel} P={P} ocrImage={ocrImage} setOcrImage={setOcrImage} ocrData={ocrData} setOcrData={setOcrData} vaccineDetailsArray={vaccineDetailsArray} setVaccineDetailsArray={setVaccineDetailsArray} editingVaccineId={editingVaccineId} setEditingVaccineId={setEditingVaccineId} editVaccineDone={editVaccineDone} handleVaccinePhotoUpload={handleVaccinePhotoUpload}/>)}</>}
+            {upcoming30.length>0&&<><p style={{margin:"10px 0 8px",fontSize:12,fontWeight:700,color:P.tealDark}}>THIS MONTH</p>{upcoming30.map(v=><VaxCard key={v.id} v={v} expanded={expanded} setExpanded={setExpanded} markingDone={markingDone} setMarkingDone={setMarkingDone} givenDate={givenDate} setGivenDate={setGivenDate} vaccinePhotos={vaccinePhotos} setVaccinePhotos={setVaccinePhotos} viewingPhotoIdx={viewingPhotoIdx} setViewingPhotoIdx={setViewingPhotoIdx} markingDoneId={markingDoneId} deletingId={deletingId} confirmMarkDone={confirmMarkDone} markUndone={markUndone} deleteCustomVaccine={deleteCustomVaccine} uploadPhoto={uploadPhoto} getSignedUrl={getSignedUrl} getStatus={getStatus} getAgeLabel={getAgeLabel} P={P} ocrImage={ocrImage} setOcrImage={setOcrImage} ocrData={ocrData} setOcrData={setOcrData} vaccineDetailsArray={vaccineDetailsArray} setVaccineDetailsArray={setVaccineDetailsArray} editingVaccineId={editingVaccineId} setEditingVaccineId={setEditingVaccineId} editVaccineDone={editVaccineDone} handleVaccinePhotoUpload={handleVaccinePhotoUpload}/>)}</>}
+            {overdue.length===0&&upcoming7.length===0&&upcoming30.length===0&&(
+              <div style={{textAlign:"center",padding:"2rem 1rem"}}>
+                <p style={{fontWeight:700,color:"#1E293B",margin:"8px 0 4px"}}>All clear!</p>
+                <p style={{fontSize:13,color:"#94A3B8"}}>No vaccines due soon</p>
+              </div>
+            )}
+            {sortedFuture.length>0&&(
+              <div style={{marginTop:12}}>
+                <p style={{margin:"0 0 8px",fontSize:12,fontWeight:700,color:"#94A3B8"}}>🔮 COMING UP</p>
+                {sortedFuture.map(v=><VaxCard key={v.id} v={v} expanded={expanded} setExpanded={setExpanded} markingDone={markingDone} setMarkingDone={setMarkingDone} givenDate={givenDate} setGivenDate={setGivenDate} vaccinePhotos={vaccinePhotos} setVaccinePhotos={setVaccinePhotos} viewingPhotoIdx={viewingPhotoIdx} setViewingPhotoIdx={setViewingPhotoIdx} markingDoneId={markingDoneId} deletingId={deletingId} confirmMarkDone={confirmMarkDone} markUndone={markUndone} deleteCustomVaccine={deleteCustomVaccine} uploadPhoto={uploadPhoto} getSignedUrl={getSignedUrl} getStatus={getStatus} getAgeLabel={getAgeLabel} P={P} ocrImage={ocrImage} setOcrImage={setOcrImage} ocrData={ocrData} setOcrData={setOcrData} vaccineDetailsArray={vaccineDetailsArray} setVaccineDetailsArray={setVaccineDetailsArray} editingVaccineId={editingVaccineId} setEditingVaccineId={setEditingVaccineId} editVaccineDone={editVaccineDone} handleVaccinePhotoUpload={handleVaccinePhotoUpload}/>)}
+              </div>
+            )}
+          </>
+        )}
+        {tab==="all"&&sortedAll.map(v=><VaxCard key={v.id} v={v} expanded={expanded} setExpanded={setExpanded} markingDone={markingDone} setMarkingDone={setMarkingDone} givenDate={givenDate} setGivenDate={setGivenDate} vaccinePhotos={vaccinePhotos} setVaccinePhotos={setVaccinePhotos} viewingPhotoIdx={viewingPhotoIdx} setViewingPhotoIdx={setViewingPhotoIdx} markingDoneId={markingDoneId} deletingId={deletingId} confirmMarkDone={confirmMarkDone} markUndone={markUndone} deleteCustomVaccine={deleteCustomVaccine} uploadPhoto={uploadPhoto} getSignedUrl={getSignedUrl} getStatus={getStatus} getAgeLabel={getAgeLabel} P={P} ocrImage={ocrImage} setOcrImage={setOcrImage} ocrData={ocrData} setOcrData={setOcrData} vaccineDetailsArray={vaccineDetailsArray} setVaccineDetailsArray={setVaccineDetailsArray} editingVaccineId={editingVaccineId} setEditingVaccineId={setEditingVaccineId} editVaccineDone={editVaccineDone} handleVaccinePhotoUpload={handleVaccinePhotoUpload}/>)}
+        {tab==="done"&&(done.length===0
+          ?<div style={{textAlign:"center",padding:"2rem"}}><p style={{color:"#94A3B8",fontSize:13}}>No vaccines marked done yet</p></div>
+          :done.map(v=><VaxCard key={v.id} v={v} expanded={expanded} setExpanded={setExpanded} markingDone={markingDone} setMarkingDone={setMarkingDone} givenDate={givenDate} setGivenDate={setGivenDate} vaccinePhotos={vaccinePhotos} setVaccinePhotos={setVaccinePhotos} viewingPhotoIdx={viewingPhotoIdx} setViewingPhotoIdx={setViewingPhotoIdx} markingDoneId={markingDoneId} deletingId={deletingId} confirmMarkDone={confirmMarkDone} markUndone={markUndone} deleteCustomVaccine={deleteCustomVaccine} uploadPhoto={uploadPhoto} getSignedUrl={getSignedUrl} getStatus={getStatus} getAgeLabel={getAgeLabel} P={P} ocrImage={ocrImage} setOcrImage={setOcrImage} ocrData={ocrData} setOcrData={setOcrData} vaccineDetailsArray={vaccineDetailsArray} setVaccineDetailsArray={setVaccineDetailsArray} editingVaccineId={editingVaccineId} setEditingVaccineId={setEditingVaccineId} editVaccineDone={editVaccineDone} handleVaccinePhotoUpload={handleVaccinePhotoUpload}/>)
+        )}
+        {ocrShowReview&&ocrData&&(
+          <div role="presentation" style={{position:"fixed",top:0,left:0,right:0,bottom:0,background:"rgba(0,0,0,0.5)",display:"flex",alignItems:"flex-end",zIndex:9999}} onClick={()=>{setOcrShowReview(false);setOcrImage(null);setOcrData(null);setOcrError("");}}>
+            <div role="dialog" aria-modal="true" aria-labelledby="ocr-modal-title" onClick={e=>e.stopPropagation()} style={{width:"100%",maxHeight:"90vh",background:"white",borderRadius:"20px 20px 0 0",overflow:"auto",maxWidth:480}}>
+          <div style={{padding:"16px 16px 0",borderBottom:"1px solid #E2E8F0"}}>
+            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+              <h2 id="ocr-modal-title" style={{margin:0,fontSize:16,fontWeight:700,color:"#1E293B"}}>Review vaccine data</h2>
+              <button onClick={()=>{setOcrShowReview(false);setOcrImage(null);setOcrData(null);setOcrError("");}} aria-label="Close review modal" style={{background:"none",padding:8,fontSize:18,cursor:"pointer",color:"#94A3B8"}}>✕</button>
+            </div>
+          </div>
+
+          <div style={{padding:"16px"}}>
+            {ocrImage&&(
+              <div style={{marginBottom:12,borderRadius:10,overflow:"hidden",border:"1.5px solid #E2E8F0"}}>
+                <img src={ocrImage} style={{width:"100%",maxHeight:300,objectFit:"cover"}} alt="Vaccine label"/>
+              </div>
+            )}
+
+            {ocrLoading&&(
+              <div style={{textAlign:"center",padding:"20px"}}>
+                <div className="spinner" style={{marginBottom:12}}/>
+                <p style={{fontSize:13,color:"#64748B",role:"status","aria-live":"polite"}}>Reading vaccine label...</p>
+              </div>
+            )}
+
+            {ocrError&&(
+              <div style={{padding:12,background:P.redLight,borderRadius:10,marginBottom:12,role:"alert","aria-live":"assertive"}}>
+                <p style={{fontSize:12,color:P.redDark,margin:0}}>⚠️ {ocrError}</p>
+              </div>
+            )}
+
+            {!ocrLoading&&ocrData&&!ocrError&&(
+              <div style={{display:"flex",flexDirection:"column",gap:10}}>
+                <div>
+                  <label style={{fontSize:12,fontWeight:600,color:"#64748B",display:"block",marginBottom:4}}>Vaccine Name *</label>
+                  <input type="text" value={ocrData.vaccineName||""} onChange={e=>setOcrData({...ocrData,vaccineName:e.target.value})} placeholder="e.g., BCG, DTP" aria-label="Vaccine name" style={{marginBottom:0}}/>
+                </div>
+
+                <div>
+                  <label style={{fontSize:12,fontWeight:600,color:"#64748B",display:"block",marginBottom:4}}>Batch Number</label>
+                  <input type="text" value={ocrData.batchNumber||""} onChange={e=>setOcrData({...ocrData,batchNumber:e.target.value})} placeholder="e.g., ABC123" aria-label="Batch number"/>
+                </div>
+
+                <div>
+                  <label style={{fontSize:12,fontWeight:600,color:"#64748B",display:"block",marginBottom:4}}>Expiry Date</label>
+                  <input type="text" value={ocrData.expiryDate||""} onChange={e=>setOcrData({...ocrData,expiryDate:e.target.value})} placeholder="e.g., 12/2027" aria-label="Expiry date"/>
+                </div>
+
+                <div>
+                  <label style={{fontSize:12,fontWeight:600,color:"#64748B",display:"block",marginBottom:4}}>Manufacturer</label>
+                  <input type="text" value={ocrData.manufacturer||""} onChange={e=>setOcrData({...ocrData,manufacturer:e.target.value})} placeholder="e.g., Serum Institute" aria-label="Manufacturer"/>
+                </div>
+
+                <div>
+                  <label style={{fontSize:12,fontWeight:600,color:"#64748B",display:"block",marginBottom:4}}>Date Manufactured</label>
+                  <input type="text" value={ocrData.dateManufactured||""} onChange={e=>setOcrData({...ocrData,dateManufactured:e.target.value})} placeholder="e.g., 01/2025" aria-label="Date manufactured"/>
+                </div>
+
+                <div>
+                  <label style={{fontSize:12,fontWeight:600,color:"#64748B",display:"block",marginBottom:4}}>Lot Number</label>
+                  <input type="text" value={ocrData.lotNumber||""} onChange={e=>setOcrData({...ocrData,lotNumber:e.target.value})} placeholder="e.g., LOT123" aria-label="Lot number"/>
+                </div>
+
+                <p style={{fontSize:11,color:"#94A3B8",margin:"8px 0 0"}}>You can edit any field before confirming</p>
+
+                <div style={{display:"flex",gap:8,marginTop:12}}>
+                  <button onClick={()=>{
+                    if(ocrData.vaccineName){
+                      confirmMarkDone(markingDone,ocrData);
+                      setOcrShowReview(false);
+                      setOcrImage(null);
+                      setOcrData(null);
+                      setOcrError("");
+                    }
+                  }} disabled={!ocrData.vaccineName} aria-label="Confirm vaccine data and mark as done" style={{flex:1,padding:"10px",borderRadius:12,background:P.green,color:"white",fontWeight:700,fontSize:13,opacity:!ocrData.vaccineName?0.6:1}}>
+                    Confirm
+                  </button>
+                  <button onClick={()=>{setOcrShowReview(false);setOcrImage(null);setOcrData(null);setOcrError("");}} aria-label="Cancel without saving extracted data" style={{padding:"10px 14px",borderRadius:12,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:13}}>Cancel</button>
+                </div>
+              </div>
+            )}
+          </div>
+            </div>
+          </div>
+        )}
+        {viewingPhotoIdx!==null&&vaccinePhotos&&vaccinePhotos[viewingPhotoIdx]&&(
+          <div onClick={()=>setViewingPhotoIdx(null)} style={{position:"fixed",top:0,left:0,right:0,bottom:0,background:"rgba(0,0,0,0.9)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:9999}}>
+            <div onClick={e=>e.stopPropagation()} style={{position:"relative",width:"90%",maxWidth:400}}>
+              <img src={vaccinePhotos[viewingPhotoIdx].preview||vaccinePhotos[viewingPhotoIdx].dataUrl||vaccinePhotos[viewingPhotoIdx].path} alt="Full view" style={{width:"100%",borderRadius:8}}/>
+              <button onClick={()=>setViewingPhotoIdx(null)} aria-label="Close photo viewer" style={{position:"absolute",top:10,right:10,width:32,height:32,padding:0,borderRadius:"50%",background:"rgba(255,255,255,0.2)",color:"white",fontSize:20,fontWeight:700,display:"flex",alignItems:"center",justifyContent:"center"}}>×</button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return null;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
