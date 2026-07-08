@@ -1,0 +1,7 @@
+{
+  "name": "updateProfile",
+  "version": "1.0.0",
+  "description": "Update an existing child profile's details",
+  "main": "index.js",
+  "dependencies": {}
+}

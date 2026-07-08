@@ -1,0 +1,7 @@
+{
+  "name": "markVaccineDone",
+  "version": "1.0.0",
+  "description": "Mark a vaccine as done with date and notes",
+  "main": "index.js",
+  "dependencies": {}
+}

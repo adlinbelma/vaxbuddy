@@ -1,0 +1,7 @@
+{
+  "name": "deleteProfile",
+  "version": "1.0.0",
+  "description": "Delete a child profile and all associated vaccine records",
+  "main": "index.js",
+  "dependencies": {}
+}
