@@ -78,13 +78,19 @@ module.exports = async (request, response) => {
       new Map(vaccines.map(v => [v.ROWID, v])).values()
     );
 
-    console.log('[loadVaccines] Query returned', vaccines.length, 'vaccines,', uniqueVaccines.length, 'unique');
-    if (uniqueVaccines.length > 0) {
-      console.log('[loadVaccines] First vaccine:', JSON.stringify(uniqueVaccines[0]));
+    // Map ROWID to id for React key matching
+    const vaccinesWithIds = uniqueVaccines.map(v => ({
+      ...v,
+      id: v.ROWID
+    }));
+
+    console.log('[loadVaccines] Query returned', vaccines.length, 'vaccines,', vaccinesWithIds.length, 'unique');
+    if (vaccinesWithIds.length > 0) {
+      console.log('[loadVaccines] First vaccine:', JSON.stringify(vaccinesWithIds[0]));
     }
 
     response.statusCode = 200;
-    response.end(JSON.stringify({ success: true, data: uniqueVaccines }));
+    response.end(JSON.stringify({ success: true, data: vaccinesWithIds }));
 
   } catch (error) {
     console.error('[loadVaccines] Error:', error.message, error.stack);

@@ -12,9 +12,9 @@
 <!-- Catalyst SDK - MUST load first, synchronously -->
 <script src="https://static.zohocdn.com/catalyst/sdk/js/4.5.0/catalystWebSDK.js"></script>
 <script src="/__catalyst/sdk/init.js"></script>
-<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://unpkg.com/react@17/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@17/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.20.0/babel.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.2/dist/confetti.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://unpkg.com/tesseract.js@5.0.4/dist/tesseract.min.js"></script>
@@ -455,6 +455,7 @@ async function callCatalystFunction(functionName,data=null){
     const url=`${CATALYST_DOMAIN}/${functionName}/`;
     const options={
       method:"POST",
+      credentials:"include",
       headers:{"Content-Type":"application/json"}
     };
     if(data)options.body=JSON.stringify(data);
@@ -529,8 +530,8 @@ function VaxCard({v,expanded,setExpanded,markingDone,setMarkingDone,givenDate,se
           {!v.done&&<p style={{margin:"0 0 10px",fontSize:12,color:"#64748B"}}>Due: {new Date(v.due_date).toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"long",year:"numeric"})}</p>}
           {v.done&&<p style={{margin:"0 0 10px",fontSize:12,color:P.green}}>Given on {new Date(v.done_date).toLocaleDateString("en-IN",{day:"numeric",month:"long",year:"numeric"})}</p>}
           <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-            {!v.done&&markingDone!==v.id&&<button onClick={()=>{setMarkingDone(v.id);setGivenDate("");setVaccineDetailsArray([]);const existing=v.photos?JSON.parse(v.photos):[];setVaccinePhotos(existing);}} disabled={markingDoneId===v.id} aria-label={`Mark ${v.name} as done`} style={{padding:"7px 14px",borderRadius:20,background:P.green,color:"white",fontWeight:600,fontSize:12,opacity:markingDoneId===v.id?0.6:1}}>Mark done</button>}
-            {v.done&&<button onClick={()=>{setEditingVaccineId(v.id);const parsed=parseVaccineDetails(v.notes);setVaccineDetailsArray(parsed.details);setGivenDate(v.done_date);const existing=v.photos?JSON.parse(v.photos):[];setVaccinePhotos(existing);setMarkingDone(v.id);}} disabled={markingDoneId===v.id||editingVaccineId===v.id} aria-label={`Edit ${v.name} vaccination details`} style={{padding:"7px 14px",borderRadius:20,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:12,opacity:markingDoneId===v.id||editingVaccineId===v.id?0.6:1}}>Edit</button>}
+            {!v.done&&markingDone!==v.id&&<button onClick={()=>{setExpanded(null);setMarkingDone(v.id);setGivenDate("");setVaccineDetailsArray([]);const existing=v.photos?JSON.parse(v.photos):[];setVaccinePhotos(existing);}} disabled={markingDoneId===v.id} aria-label={`Mark ${v.name} as done`} style={{padding:"7px 14px",borderRadius:20,background:P.green,color:"white",fontWeight:600,fontSize:12,opacity:markingDoneId===v.id?0.6:1}}>Mark done</button>}
+            {v.done&&<button onClick={()=>{setExpanded(null);setEditingVaccineId(v.id);const parsed=parseVaccineDetails(v.notes);setVaccineDetailsArray(parsed.details);setGivenDate(v.done_date);const existing=v.photos?JSON.parse(v.photos):[];setVaccinePhotos(existing);setMarkingDone(v.id);}} disabled={markingDoneId===v.id||editingVaccineId===v.id} aria-label={`Edit ${v.name} vaccination details`} style={{padding:"7px 14px",borderRadius:20,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:12,opacity:markingDoneId===v.id||editingVaccineId===v.id?0.6:1}}>Edit</button>}
             {v.done&&<button onClick={()=>markUndone(v.id)} aria-label={`Undo marking ${v.name} as done`} style={{padding:"7px 14px",borderRadius:20,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:12}}>Undo</button>}
             {v.done&&(()=>{const parsed=parseVaccineDetails(v.notes);const hasInjectionPhotos=parsed.details&&parsed.details.some(d=>d.photos&&d.photos.length>0);const hasVaccinePhotos=v.photos;return(hasVaccinePhotos||hasInjectionPhotos)&&<button onClick={async()=>{const allPhotos=[];if(hasVaccinePhotos){const photos=JSON.parse(v.photos);allPhotos.push(...photos);}if(hasInjectionPhotos){parsed.details.forEach(d=>{if(d.photos){allPhotos.push(...d.photos);}});}const withUrls=await Promise.all(allPhotos.map(async p=>{if(p.preview)return p;const url=p.path?await getSignedUrl(p.path):null;return{...p,preview:url||p.preview||p.dataUrl};}));setVaccinePhotos(withUrls);setViewingPhotoIdx(0);}} aria-label={`View attached photos for ${v.name}`} style={{padding:"7px 14px",borderRadius:20,background:"#F1F5F9",color:"#64748B",fontWeight:600,fontSize:12}}>📸 Photos ({(()=>{const p=parseVaccineDetails(v.notes);const injectionPhotos=p.details?p.details.reduce((sum,d)=>sum+(d.photos?d.photos.length:0),0):0;const vaccinePhotos=v.photos?JSON.parse(v.photos).length:0;return injectionPhotos+vaccinePhotos;})()})</button>;})()}
             {v.custom&&<button onClick={()=>deleteCustomVaccine(v.id)} disabled={deletingId===v.id} aria-label={`Delete custom vaccine ${v.name}`} style={{padding:"7px 14px",borderRadius:20,background:P.redLight,color:P.redDark,fontWeight:600,fontSize:12,opacity:deletingId===v.id?0.6:1,display:"flex",alignItems:"center",gap:4,justifyContent:"center"}}>
@@ -790,6 +791,25 @@ function App(){
     initAuth();
   },[]);
 
+  // Clear all editing/marking states when switching children
+  React.useEffect(()=>{
+    if(view==="child"&&selId){
+      // Reset all vaccine-related states when changing children
+      setExpanded(null);
+      setMarkingDone(null);
+      setGivenDate("");
+      setVaccineDetailsArray([]);
+      setVaccinePhotos([]);
+      setViewingPhotoIdx(null);
+      setEditingVaccineId(null);
+      setOcrImage(null);
+      setOcrData(null);
+      setOcrShowReview(false);
+      setOcrError("");
+      setMarkingDoneId(null);
+    }
+  },[selId,view]);
+
   React.useEffect(()=>{
     if(session){
       const local=getLocal();
@@ -875,9 +895,10 @@ function App(){
         const vaccines=vaccineRes.data||[];
 
         let photoUrl=p.photo_url;
-        if(photoUrl)photoUrl=getPhotoUrl(photoUrl);
+        if(photoUrl&&photoUrl!=='null')photoUrl=getPhotoUrl(photoUrl);
+        else photoUrl=null;
 
-        return{...p,photo_url:photoUrl,vaccines};
+        return{...p,id:p.ROWID,photo_url:photoUrl,vaccines};
       }));
 
       setProfiles(full);
@@ -952,7 +973,7 @@ function App(){
 
       localStorage.removeItem(LOCAL_KEY);
       setLocalData(null);
-      await loadProfiles(session.user.id);
+      await loadProfiles(session.user.id,true);
       showToast("Local data imported successfully!");
     }catch(e){
       errToast(e.message||"Import failed");
@@ -1075,7 +1096,7 @@ function App(){
 
       setNewP({name:"",dob:"",avatar:"🐶",photo:null,photoFile:null});
       setShowAdd(false);
-      await loadProfiles(session.user.id);
+      await loadProfiles(session.user.id,true);
       showToast("Profile created!");
     }catch(e){errToast(e.message||"Failed to create profile");}
     setSaving(false);
@@ -1112,7 +1133,7 @@ function App(){
       });
 
       setEditProfile(null);
-      await loadProfiles(session.user.id);
+      await loadProfiles(session.user.id,true);
       showToast("Profile updated!");
     }catch(e){errToast(e.message||"Failed to update profile");}
     setSaving(false);
@@ -1124,7 +1145,7 @@ function App(){
     try{
       await callCatalystFunction("deleteProfile",{id});
       setSelId(null);setView("home");
-      await loadProfiles(session.user.id);
+      await loadProfiles(session.user.id,true);
       showToast("Profile deleted");
     }catch(e){errToast(e.message||"Failed to delete profile");}finally{setDeletingId(null);}
   }
@@ -1693,7 +1714,7 @@ function App(){
   return null;
 }
 
-ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+ReactDOM.render(<App/>, document.getElementById("root"));
 </script>
 </body>
 </html>

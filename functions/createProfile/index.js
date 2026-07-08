@@ -18,37 +18,36 @@ module.exports = async (request, response) => {
 
     console.log('[createProfile] Creating profile for userId:', userId);
 
-    // Initialize SDK with correct appName
-    const catalyst = require('zcatalyst-sdk-node');
-    const app = catalyst.initialize(request);
-    const datastore = app.datastore();
-    const profileTable = datastore.table('profiles');
+    const apiBase = process.env.X_ZOHO_CATALYST_CONSOLE_URL || 'https://api.catalyst.zoho.in';
+    const projectId = request.headers['x-zc-projectid'];
+    const adminToken = request.headers['x-zc-admin-cred-token'];
+    const secretKey = request.headers['x-zc-project-secret-key'];
 
-    // Prepare profile data
-    const profileData = {
-      user_id: userId,
-      name: name,
-      dob: dob || null,
-      avatar: avatar || null,
-      photo_url: photo_url || null
-    };
+    console.log('[createProfile] API base:', apiBase, '| project:', projectId);
 
-    console.log('[createProfile] Inserting profile with data:', JSON.stringify(profileData));
+    // Insert profile via ZCQL
+    const profileCols = ['user_id', 'name'];
+    const profileVals = [`'${esc(userId)}'`, `'${esc(name)}'`];
+    if (dob) { profileCols.push('dob'); profileVals.push(`'${esc(dob)}'`); }
+    if (avatar) { profileCols.push('avatar'); profileVals.push(`'${esc(avatar)}'`); }
 
-    // Insert profile using Table API
+    const profileQuery = `INSERT INTO profiles (${profileCols.join(', ')}) VALUES (${profileVals.join(', ')})`;
+    console.log('[createProfile] Inserting profile with data:', JSON.stringify({ user_id: userId, name, dob, avatar }));
+
     let insertedProfile;
     try {
-      insertedProfile = await profileTable.insertRow(profileData);
-      console.log('[createProfile] Insert response:', JSON.stringify(insertedProfile));
+      const result = await catalystZCQL(apiBase, projectId, adminToken, secretKey, profileQuery);
+      console.log('[createProfile] Insert response:', JSON.stringify(result));
+      insertedProfile = (result[0] && result[0].profiles) ? result[0].profiles : result[0];
     } catch (insertError) {
       console.error('[createProfile] Insert error:', JSON.stringify(insertError, null, 2), insertError);
       throw insertError;
     }
 
-    const profileROWID = insertedProfile.ROWID;
+    const profileROWID = insertedProfile?.ROWID;
 
     if (!profileROWID) {
-      console.error('[createProfile] No ROWID in response');
+      console.error('[createProfile] No ROWID in response:', JSON.stringify(insertedProfile));
       response.statusCode = 500;
       return response.end(JSON.stringify({
         success: false,
@@ -68,30 +67,21 @@ module.exports = async (request, response) => {
 
     console.log('[createProfile] Inserting', vaccinesToInsert.length, 'vaccines');
 
-    // Insert vaccines using Table API
+    // Insert all vaccines in a single multi-row ZCQL INSERT
     let insertedVaccines = [];
     if (vaccinesToInsert.length > 0) {
       try {
-        const vaccineTable = datastore.table('vaccines');
-
-        // Prepare vaccine records
-        const vaccineRecords = vaccinesToInsert.map(v => ({
-          profile_id: profileROWID,
-          user_id: userId,
-          name: v.name,
-          due_date: v.due_date,
-          age_months: v.age_months || null,
-          done: false,
-          done_date: null,
-          custom: v.custom || false,
-          notes: v.notes || null
-        }));
-
-        console.log('[createProfile] Inserting vaccine records');
-        insertedVaccines = await vaccineTable.insertRows(vaccineRecords);
-        console.log('[createProfile] Vaccines inserted successfully:', insertedVaccines.length);
+        const cols = ['profile_id', 'user_id', 'name', 'due_date', 'done', 'custom', 'age_months', 'notes'];
+        const valueRows = vaccinesToInsert.map(v =>
+          `('${profileROWID}', '${esc(userId)}', '${esc(v.name)}', '${esc(v.due_date)}', false, ${v.custom ? 'true' : 'false'}, ${v.age_months != null ? v.age_months : 0}, '${esc(v.notes || '')}')`
+        );
+        const multiInsertQuery = `INSERT INTO vaccines (${cols.join(', ')}) VALUES ${valueRows.join(', ')}`;
+        console.log('[createProfile] Multi-row insert query (first row):', multiInsertQuery.substring(0, 200));
+        const result = await catalystZCQL(apiBase, projectId, adminToken, secretKey, multiInsertQuery);
+        insertedVaccines = Array.isArray(result) ? result.map(r => r.vaccines || r).filter(Boolean) : [];
+        console.log('[createProfile] Vaccines inserted:', insertedVaccines.length);
       } catch (vaccineError) {
-        console.error('[createProfile] Vaccine insert error:', vaccineError.message);
+        console.error('[createProfile] Vaccine insert error:', JSON.stringify(vaccineError, null, 2));
         console.warn('[createProfile] Proceeding without vaccines');
       }
     }
@@ -157,6 +147,84 @@ function generateDefaultIAPSchedule(profileROWID, userId) {
     { name: 'Typhoid (1st dose)', due_date: '2-3 years', age_months: 24, custom: false },
     { name: 'Influenza (annual)', due_date: '6+ months', age_months: 6, custom: false }
   ];
+}
+
+// Insert rows via Catalyst Data Store REST API directly (bypasses SDK project resolution)
+function catalystInsert(apiBase, projectId, adminToken, secretKey, tableName, rows) {
+  return new Promise((resolve, reject) => {
+    const https = require('https');
+    const payload = JSON.stringify(rows);
+    const url = new URL(`/baas/v1/project/${projectId}/table/${tableName}/row`, apiBase);
+    const options = {
+      hostname: url.hostname,
+      path: url.pathname,
+      method: 'POST',
+      headers: {
+        'Authorization': `Zoho-oauthtoken ${adminToken}`,
+        'X-ZC-PROJECT-SECRET-KEY': secretKey,
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(payload)
+      }
+    };
+    const req = https.request(options, res => {
+      let data = '';
+      res.on('data', chunk => { data += chunk; });
+      res.on('end', () => {
+        try {
+          const json = JSON.parse(data);
+          if (res.statusCode >= 400) return reject(json);
+          resolve(json.data || []);
+        } catch (e) {
+          reject(new Error(`Failed to parse response: ${data}`));
+        }
+      });
+    });
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+}
+
+// Execute a ZCQL query via Catalyst REST API directly
+function catalystZCQL(apiBase, projectId, adminToken, secretKey, query) {
+  return new Promise((resolve, reject) => {
+    const https = require('https');
+    const payload = JSON.stringify({ query });
+    const url = new URL(`/baas/v1/project/${projectId}/query`, apiBase);
+    const options = {
+      hostname: url.hostname,
+      path: url.pathname,
+      method: 'POST',
+      headers: {
+        'Authorization': `Zoho-oauthtoken ${adminToken}`,
+        'X-ZC-PROJECT-SECRET-KEY': secretKey,
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(payload)
+      }
+    };
+    const req = https.request(options, res => {
+      let data = '';
+      res.on('data', chunk => { data += chunk; });
+      res.on('end', () => {
+        try {
+          const safe = data.replace(/"ROWID"\s*:\s*(\d+)/g, '"ROWID":"$1"');
+          const json = JSON.parse(safe);
+          if (res.statusCode >= 400 || json.status === 'failure') return reject(json);
+          resolve(json.data || []);
+        } catch (e) {
+          reject(new Error(`Failed to parse response: ${data}`));
+        }
+      });
+    });
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+}
+
+// Escape single quotes for ZCQL string literals
+function esc(val) {
+  return (val + '').replace(/'/g, "''");
 }
 
 // Read request body from stream

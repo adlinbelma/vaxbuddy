@@ -45,7 +45,6 @@ module.exports = async (request, response) => {
         const dueDate = fields[4]?.trim() || '';
         const done = (fields[5]?.trim() || 'false').toLowerCase() === 'true';
         const doneDate = fields[6]?.trim() || '';
-        const reminderSet = (fields[7]?.trim() || 'false').toLowerCase() === 'true';
         const notes = fields[8]?.trim() || '';
         const ageMonths = fields[9]?.trim() || '';
         const custom = (fields[10]?.trim() || 'false').toLowerCase() === 'true';
@@ -64,11 +63,6 @@ module.exports = async (request, response) => {
         if (doneDate) {
           query += `, done_date`;
           valuesPart += `, '${doneDate}'`;
-        }
-
-        if (reminderSet) {
-          query += `, reminder_set`;
-          valuesPart += `, true`;
         }
 
         if (notes) {
